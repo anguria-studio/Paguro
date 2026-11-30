@@ -130,6 +130,17 @@ You do not have to select **Read marker** after the new launch.
 The diagnostic report contains the fixture account label and a marker-present flag.
 It does not contain the marker value.
 
+## Test Open With in TextEdit
+
+1. Note the default web browser in System Settings. Launch Paguro once and
+   add the GitHub service. A public repository works without a GitHub login.
+2. In a rich text document in TextEdit, add a link to
+   `https://github.com/anguria-studio/Paguro`.
+3. Quit Paguro. Control-click the link and choose Open With > Paguro.
+   Check that the GitHub service opens the Paguro repository.
+4. Repeat with Paguro running. Check that the default browser still has the
+   default label in the Open With menu.
+
 ## Test Open in Paguro from Mail
 
 1. Add both fixture accounts from the previous test. Quit Paguro.

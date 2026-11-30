@@ -19,7 +19,7 @@ struct IncomingLinkPresentation: Identifiable {
     let content: Content
 }
 
-/// Coordinates the app's two entry points and keeps deferred links in memory.
+/// Coordinates incoming links and keeps deferred requests in memory.
 @MainActor
 @Observable
 final class IncomingLinkFlow {
@@ -33,19 +33,22 @@ final class IncomingLinkFlow {
     private let canPresent: () -> Bool
     private let choicesForURL: (URL) -> [IncomingLinkChoice]
     private let openInService: (UUID, URL) -> Void
-    private let openInBrowser: (URL) -> Void
+    let defaultBrowserForURL: (URL) -> URL?
+    private let openInBrowser: (URL, URL) -> Void
 
     init(
         bringWindowForward: @escaping () -> Void,
         canPresent: @escaping () -> Bool,
         choicesForURL: @escaping (URL) -> [IncomingLinkChoice],
         openInService: @escaping (UUID, URL) -> Void,
-        openInBrowser: @escaping (URL) -> Void
+        defaultBrowserForURL: @escaping (URL) -> URL?,
+        openInBrowser: @escaping (URL, URL) -> Void
     ) {
         self.bringWindowForward = bringWindowForward
         self.canPresent = canPresent
         self.choicesForURL = choicesForURL
         self.openInService = openInService
+        self.defaultBrowserForURL = defaultBrowserForURL
         self.openInBrowser = openInBrowser
     }
 
@@ -137,9 +140,9 @@ final class IncomingLinkFlow {
         if let choiceID, currentChoices.contains(where: { $0.id == choiceID }) {
             presentation = nil
             openInService(choiceID, url)
-        } else if choiceID == nil, currentChoices.isEmpty {
+        } else if choiceID == nil, currentChoices.isEmpty, let browser = defaultBrowserForURL(url) {
             presentation = nil
-            openInBrowser(url)
+            openInBrowser(url, browser)
         }
     }
 

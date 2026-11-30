@@ -328,6 +328,10 @@ committed page to reload, retry the service home URL in the same account view.
 
 ## Open a link from another app
 
+In apps such as TextEdit, Control-click a web link and choose Open With > Paguro.
+Paguro registers as a viewer for HTTP and HTTPS links. Your Mac keeps its
+current default browser. Each source app controls its link menu.
+
 Choose File > Open Link (`Command-O`) and paste a web address. You can also
 select a link or its address in another Mac app and choose Services > Open in
 Paguro. The source app controls which selections appear in its Services menu.
@@ -338,7 +342,8 @@ Keyboard > Keyboard Shortcuts > Services.
 Paguro accepts one HTTP or HTTPS address. A single matching account opens the
 full link in its own web view, including after hibernation. If several accounts
 match, choose one. An account shared by two workspaces appears once. If no
-account matches, you can open the link in your default browser or cancel.
+account matches, you can cancel or open the link in your default browser.
+The browser action requires a default handler other than Paguro.
 Unlock Paguro before it shows account choices or opens the link.
 
 Match HTTP and HTTPS links by scheme, host, and effective port. For a Slack

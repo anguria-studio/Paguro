@@ -6,6 +6,45 @@ import XCTest
 
 @MainActor
 final class IncomingLinkFlowTests: XCTestCase {
+    func testBundleOffersOpenWithForBothWebSchemes() throws {
+        let types = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]])
+        let viewer = types.first { ($0["CFBundleTypeRole"] as? String) == "Viewer" }
+        XCTAssertEqual(Set(try XCTUnwrap(viewer?["CFBundleURLSchemes"] as? [String])), ["http", "https"])
+    }
+
+    func testOpenWithBeforeLaunchRoutesOnlyOneValidWebLink() throws {
+        let routing = RoutingFixture()
+        routing.choices = [try makeChoice("Personal")]
+        let link = try XCTUnwrap(URL(string: "https://github.com/anguria-studio/Paguro"))
+        let delegate = AppDelegate()
+        delegate.incomingLinks = routing.flow
+        delegate.application(NSApplication.shared, open: [link, link])
+        delegate.application(NSApplication.shared, open: [URL(filePath: "/tmp/example")])
+        routing.flow.start()
+        XCTAssertTrue(routing.openedServiceURLs.isEmpty)
+        XCTAssertEqual(routing.windowRequests, 0)
+
+        let cold = RoutingFixture()
+        cold.choices = routing.choices
+        delegate.incomingLinks = cold.flow
+        delegate.application(NSApplication.shared, open: [link])
+        XCTAssertTrue(cold.openedServiceURLs.isEmpty)
+        cold.flow.start()
+        XCTAssertEqual(cold.openedServiceURLs, [link])
+    }
+
+    func testUnmatchedLinkStaysOpenIfNoOtherDefaultBrowserIsAvailable() throws {
+        let routing = RoutingFixture()
+        let link = try XCTUnwrap(URL(string: "http://example.org/article"))
+        routing.flow.start()
+        routing.flow.receive(link)
+        let review = try XCTUnwrap(routing.flow.presentation)
+        routing.defaultBrowser = nil
+        routing.flow.confirm(nil, presentationID: review.id, displayedChoices: [])
+        XCTAssertEqual(routing.flow.presentation?.id, review.id)
+        XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
+    }
+
     func testIncomingSheetLetsTheApplicationQuit() {
         let window = NSWindow(contentRect: .zero, styleMask: .titled, backing: .buffered, defer: false)
         window.preventsApplicationTerminationWhenModal = true
@@ -243,7 +282,9 @@ final class IncomingLinkFlowTests: XCTestCase {
         state.incomingLinks.start()
         let address = "http://localhost:8137/thread%2F12?q=a%2Bb#new"
         let link = try XCTUnwrap(URL(string: address))
-        state.receiveIncomingLink(link)
+        let delegate = AppDelegate()
+        delegate.incomingLinks = state.incomingLinks
+        delegate.application(NSApplication.shared, open: [link])
         let review = try XCTUnwrap(state.incomingLinks.presentation)
         XCTAssertEqual(state.selectedServiceID, first.id)
 
@@ -319,6 +360,7 @@ final class IncomingLinkFlowTests: XCTestCase {
         var openedServiceIDs: [UUID] = []
         var openedServiceURLs: [URL] = []
         var openedBrowserURLs: [URL] = []
+        var defaultBrowser: URL? = URL(filePath: "/Applications/Test Browser.app")
 
         @MainActor lazy var flow = IncomingLinkFlow(
             bringWindowForward: { [unowned self] in self.windowRequests += 1 },
@@ -328,7 +370,11 @@ final class IncomingLinkFlowTests: XCTestCase {
                 self.openedServiceIDs.append(id)
                 self.openedServiceURLs.append(url)
             },
-            openInBrowser: { [unowned self] url in self.openedBrowserURLs.append(url) }
+            defaultBrowserForURL: { [unowned self] _ in self.defaultBrowser },
+            openInBrowser: { [unowned self] url, browser in
+                XCTAssertEqual(browser, self.defaultBrowser)
+                self.openedBrowserURLs.append(url)
+            }
         )
     }
 }

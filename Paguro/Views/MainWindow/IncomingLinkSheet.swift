@@ -85,7 +85,7 @@ struct IncomingLinkSheet: View {
             }
             actions(
                 title: choices.isEmpty ? "Open in Default Browser" : "Open Link",
-                disabled: !choices.isEmpty && selectedChoice == nil
+                disabled: choices.isEmpty ? appState.incomingLinks.defaultBrowserForURL(url) == nil : selectedChoice == nil
             ) {
                 appState.incomingLinks.confirm(
                     selectedChoice?.id,

@@ -53,10 +53,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         didSet { showPendingMainWindow() }
     }
 
-    var incomingLinkServicesProvider: IncomingLinkServicesProvider? {
-        didSet { registerIncomingLinkServicesProvider() }
+    var incomingLinks: IncomingLinkFlow? {
+        didSet {
+            incomingLinkServicesProvider = incomingLinks.map { IncomingLinkServicesProvider(receiveLink: $0.receive) }
+            registerIncomingLinkServicesProvider()
+        }
     }
 
+    private var incomingLinkServicesProvider: IncomingLinkServicesProvider?
     private var isSettlingLoginLaunch = false
     private var isTerminating = false
     private var hasFinishedLaunching = false
@@ -100,6 +104,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hasConfiguredLaunchWindows = true
         showPendingMainWindow()
         registerIncomingLinkServicesProvider()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard !isTerminating, urls.count == 1, let url = urls.first else { return }
+        incomingLinks?.receive(url)
     }
 
     private func registerIncomingLinkServicesProvider() {

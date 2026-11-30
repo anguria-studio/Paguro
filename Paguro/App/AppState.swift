@@ -134,7 +134,15 @@ final class AppState {
             guard let self, let service = self.fetchService(id: id) else { return }
             self.switchToService(service, navigateTo: url, keepCurrentWorkspace: true)
         },
-        openInBrowser: WebViewCoordinator.openExternally
+        defaultBrowserForURL: { url in
+            guard let browser = NSWorkspace.shared.urlForApplication(toOpen: url),
+                  let id = Bundle(url: browser)?.bundleIdentifier,
+                  id != Bundle.main.bundleIdentifier else { return nil }
+            return browser
+        },
+        openInBrowser: { url, browser in
+            NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: .init())
+        }
     )
 
     var hasBlockingMainWindowPresentation: Bool {
@@ -474,10 +482,6 @@ final class AppState {
         let webView = webViewPool.webView(for: service)
         webViewPool.noteAppInitiatedNavigation(.linkRouting, for: service.id)
         webView.load(URLRequest(url: url))
-    }
-
-    func receiveIncomingLink(_ url: URL) {
-        incomingLinks.receive(url)
     }
 
     func beginOpeningLink() {

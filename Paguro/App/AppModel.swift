@@ -248,6 +248,7 @@ final class AppModel {
         islandPanelController.onNavigationRequested = { [weak self] request in
             self?.appState.notificationManager.routeNotificationRequest(request)
         }
+        delegate.incomingLinks = appState.incomingLinks
         delegate.didBecomeActive = { [weak self] in
             guard let self else { return }
             self.dismissIslandEvents(forService: self.appState.selectedServiceID)

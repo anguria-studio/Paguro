@@ -4,8 +4,8 @@ Changes that affect Paguro users appear here, with the newest release first.
 
 ## [Unreleased]
 
-- Open a web link in a configured account with File > Open Link or the
-  Open in Paguro macOS service. Choose the account when several match.
+- Choose Open With > Paguro on a web link to open it in a configured account.
+  File > Open Link and the Open in Paguro service use the same account chooser.
 - Fix low icon rail magnification settings. Each one-percent slider step now
   produces a small size change, and small settings persist after a restart.
 - Show a hover background behind collapsed sidebar icons when magnification
