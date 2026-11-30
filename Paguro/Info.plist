@@ -22,7 +22,7 @@
             <key>NSMenuItem</key>
             <dict>
                 <key>default</key>
-                <string>Open in Paguro</string>
+                <string>$(PAGURO_SERVICE_TITLE)</string>
             </dict>
             <key>NSMessage</key>
             <string>openInPaguro</string>

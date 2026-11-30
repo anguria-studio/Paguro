@@ -48,6 +48,44 @@ final class IncomingLinkServicesTests: XCTestCase {
         }
     }
 
+    func testBundleServiceCallsTheProvider() throws {
+        let services = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "NSServices") as? [[String: Any]])
+        let service = try XCTUnwrap(services.first)
+        let message = try XCTUnwrap(service["NSMessage"] as? String)
+        let provider = IncomingLinkServicesProvider { _ in }
+        XCTAssertTrue(provider.responds(to: NSSelectorFromString("\(message):userData:error:")))
+        let title = try XCTUnwrap((service["NSMenuItem"] as? [String: String])?["default"])
+        XCTAssertTrue(title.hasPrefix("Open in Paguro"), title)
+    }
+
+    func testAcceptsASelectedLineThatEndsWithALineBreak() {
+        for name in ["NSStringPboardType", "NeXT Rich Text Format v1.0 pasteboard type"] {
+            withPasteboard { pasteboard in
+                let textView = NSTextView()
+                textView.string = "\(destination.absoluteString)\nSecond line\n"
+                let line = textView.selectionRange(
+                    forProposedRange: NSRange(location: 3, length: 0), granularity: .selectByParagraph
+                )
+                textView.setSelectedRange(line)
+                XCTAssertTrue(textView.writeSelection(to: pasteboard, types: [.init(name)]))
+                XCTAssertEqual(IncomingLinkPasteboard.url(from: pasteboard), destination)
+            }
+        }
+    }
+
+    func testAcceptsABareHostThatWebKitLinksWithASlash() throws {
+        try withPasteboard { pasteboard in
+            let target = try XCTUnwrap(URL(string: "https://github.com/"))
+            let label = NSAttributedString(string: "https://github.com", attributes: [.link: target])
+            let range = NSRange(location: 0, length: label.length)
+            let item = NSPasteboardItem()
+            XCTAssertTrue(item.setData(try XCTUnwrap(label.rtf(from: range, documentAttributes: [:])), forType: .rtf))
+            XCTAssertTrue(item.setString(label.string, forType: .string))
+            XCTAssertTrue(pasteboard.writeObjects([item]))
+            XCTAssertEqual(IncomingLinkPasteboard.url(from: pasteboard), target)
+        }
+    }
+
     func testRejectsProseMultipleLinksAndOversizedText() {
         withPasteboard { pasteboard in
             for input in [
@@ -116,6 +154,18 @@ final class IncomingLinkServicesTests: XCTestCase {
             XCTAssertTrue(linkedItem.setString(otherURL, forType: .URL))
             XCTAssertTrue(linkedItem.setData(data, forType: .rtf))
             XCTAssertTrue(pasteboard.writeObjects([linkedItem]))
+            XCTAssertNil(IncomingLinkPasteboard.url(from: pasteboard))
+        }
+    }
+
+    func testRejectsTwoVisibleAddressesDespiteOnePlainTextAddress() throws {
+        try withPasteboard { pasteboard in
+            let rich = NSAttributedString(string: "https://first.example/ and https://second.example/")
+            let data = try XCTUnwrap(rich.rtf(from: NSRange(location: 0, length: rich.length), documentAttributes: [:]))
+            let item = NSPasteboardItem()
+            XCTAssertTrue(item.setData(data, forType: .rtf))
+            XCTAssertTrue(item.setString("https://first.example/", forType: .string))
+            XCTAssertTrue(pasteboard.writeObjects([item]))
             XCTAssertNil(IncomingLinkPasteboard.url(from: pasteboard))
         }
     }

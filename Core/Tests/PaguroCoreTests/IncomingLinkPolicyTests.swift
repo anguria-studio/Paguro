@@ -10,6 +10,9 @@ struct IncomingLinkPolicyTests {
         "http://127.0.0.1:65535/local",
         "http://[2001:db8::1]/local",
         "https://xn--caf-dma.example/",
+        "https://example.com/new?body=one%0D%0Atwo%09three#%7f",
+        "http://my_server:8080/",
+        "https://name-.example.com/",
     ])
     func preservesValidURLs(_ input: String) {
         #expect(IncomingLinkPolicy.validatedURL(input)?.absoluteString == input)
@@ -20,7 +23,19 @@ struct IncomingLinkPolicyTests {
         let address = "  HTTPS://BÜCHER.example:00443/日本語%2f%2F?q=ü%26#français%20\u{00A0}"
         let expected = "HTTPS://xn--bcher-kva.example:00443/%E6%97%A5%E6%9C%AC%E8%AA%9E%2f%2F?q=%C3%BC%26#fran%C3%A7ais%20"
         #expect(IncomingLinkPolicy.validatedURL(address)?.absoluteString == expected)
-        #expect(IncomingLinkPolicy.validatedURL(" https://example.com/ ")?.absoluteString == "https://example.com/")
+        for padded in [" https://example.com/ ", "\nhttps://example.com/", "https://example.com/\r\n", "https://example.com/\t"] {
+            #expect(IncomingLinkPolicy.validatedURL(padded)?.absoluteString == "https://example.com/")
+        }
+    }
+
+    @Test(arguments: [
+        ("https://app.element.io/#/room/#room:matrix.org", "https://app.element.io/#/room/#room:matrix.org"),
+        ("https://example.com/?filter[]=x&a[b]=1", "https://example.com/?filter[]=x&a[b]=1"),
+        ("https://example.com/a|b^c`d?q={x}&r=\"y\"", "https://example.com/a|b%5Ec%60d?q={x}&r=%22y%22"),
+        ("https://example.com/日|%2F", "https://example.com/%E6%97%A5|%2F"),
+    ])
+    func preservesBrowserRoute(_ input: String, expected: String) {
+        #expect(IncomingLinkPolicy.validatedURL(input).flatMap(IncomingLinkPolicy.addressString) == expected)
     }
 
     @Test(arguments: [
@@ -31,13 +46,13 @@ struct IncomingLinkPolicyTests {
         "https://example.com\\other.example", "https://ex%61mple.com", "https://example.com%40other.example",
         "https://example.com:/", "https://example.com:0/", "https://example.com:65536/",
         "https://example.com:99999999999999999999/", "https://example.com:+443/",
-        "https://.example.com", "https://example..com", "https://-example.com", "http://[garbage]/",
+        "https://.example.com", "https://example..com", "https://exa|mple.com", "http://[garbage]/",
         "http://[fe80::1%25en0]/", "http://127.1/", "http://0177.0.0.1/", "http://0x7f000001/",
         "http://2130706433/", "https://example.com/a%2", "https://example.com/%00",
-        "https://example.com/?x=%0d%0a", "https://example.com/#%7f", "https://example.com/\u{0}",
+        "https://example.com/a%0d%0ab", "https://example.com/%7f", "https://example.com/\u{0}",
         "https://example.com/\u{202E}", "https://example.com/ https://example.net/",
-        "https://example.com/\nhttps://example.net/", "\nhttps://example.com", "https://example.com\t",
-        "https://example.com/日 %2F", "https://example.com/日%GG", "https://example.com/日|",
+        "https://example.com/\nhttps://example.net/", "https://example.com/a\tb",
+        "https://example.com/日 %2F", "https://example.com/日%GG",
         "https://bücher.example:/", "https://bücher.example:６/", "https://name@bücher.example/",
         "https://例子.com／example/", "https://bücher.example/a\u{00A0}b",
     ])
@@ -192,11 +207,18 @@ struct IncomingLinkPolicyTests {
         let valid = account("https://example.com/")
         let credentials = account("https://user:password@example.com/")
         let badPort = account("https://example.com:/")
-        let relative = try #require(URL(string: "relative", relativeTo: valid.homeURL))
+        let relative = try #require(URL(string: "relative", relativeTo: URL(string: valid.homeAddress)))
+        let credentialsURL = try #require(URL(string: credentials.homeAddress))
 
         #expect(matches("https://example.com/article", [credentials, badPort, valid]) == [valid.id])
-        #expect(IncomingLinkPolicy.matchingAccountIDs(for: credentials.homeURL, accounts: [valid]).isEmpty)
+        #expect(IncomingLinkPolicy.matchingAccountIDs(for: credentialsURL, accounts: [valid]).isEmpty)
         #expect(IncomingLinkPolicy.matchingAccountIDs(for: relative, accounts: [valid]).isEmpty)
+    }
+
+    @Test
+    func matchesAConfiguredHostWithAnUnderscore() {
+        let server = account("http://my_server:8080/")
+        #expect(matches("http://my_server:8080/page", [server]) == [server.id])
     }
 
     @Test
@@ -207,8 +229,8 @@ struct IncomingLinkPolicyTests {
         #expect(IncomingLinkPolicy.matchingAccountIDs(for: url, accounts: [service]) == [service.id])
     }
 
-    private func account(_ homeURL: String) -> IncomingLinkAccount {
-        IncomingLinkAccount(id: UUID(), homeURL: URL(string: homeURL)!)
+    private func account(_ homeAddress: String) -> IncomingLinkAccount {
+        IncomingLinkAccount(id: UUID(), homeAddress: homeAddress)
     }
 
     private func matches(_ link: String, _ accounts: [IncomingLinkAccount]) -> [UUID] {

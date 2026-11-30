@@ -90,18 +90,18 @@ final class WorkspaceStore {
     }
 
     static func incomingLinkChoices(for url: URL, services: [ServiceInstance]) -> [IncomingLinkChoice] {
-        let candidates = services.compactMap { service -> (ServiceInstance, IncomingLinkAccount)? in
-            guard service.modelContext != nil, !service.isDeleted,
-                  service.spaceLinks.contains(where: { $0.liveSpace?.isDeleted == false }),
-                  let homeURL = IncomingLinkPolicy.validatedURL(service.url) else { return nil }
-            return (service, IncomingLinkAccount(id: service.id, homeURL: homeURL))
+        let candidates = services.filter { service in
+            service.modelContext != nil && !service.isDeleted
+                && service.spaceLinks.contains { $0.liveSpace?.isDeleted == false }
         }
-        let matchingIDs = Set(IncomingLinkPolicy.matchingAccountIDs(for: url, accounts: candidates.map(\.1)))
-        return candidates.compactMap { service, account -> IncomingLinkChoice? in
-            guard matchingIDs.contains(account.id) else { return nil }
+        let matchingIDs = Set(IncomingLinkPolicy.matchingAccountIDs(
+            for: url,
+            accounts: candidates.map { IncomingLinkAccount(id: $0.id, homeAddress: $0.url) }
+        ))
+        return candidates.filter { matchingIDs.contains($0.id) }.map { service in
             let workspaceNames = service.spaceLinks.compactMap { incomingWorkspaceLabel(for: $0) }
                 .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-            return IncomingLinkChoice(id: account.id, label: service.label, workspaceNames: workspaceNames, homeURL: account.homeURL)
+            return IncomingLinkChoice(id: service.id, label: service.label, workspaceNames: workspaceNames)
         }.sorted {
             let fields = [$0.label, $0.workspaceNames.joined(separator: ", "), $0.id.uuidString]
             let otherFields = [$1.label, $1.workspaceNames.joined(separator: ", "), $1.id.uuidString]

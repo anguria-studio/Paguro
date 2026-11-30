@@ -55,7 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     var incomingLinks: IncomingLinkFlow? {
         didSet {
-            incomingLinkServicesProvider = incomingLinks.map { IncomingLinkServicesProvider(receiveLink: $0.receive) }
+            incomingLinkServicesProvider = incomingLinks.map { flow in
+                IncomingLinkServicesProvider { flow.receive([$0]) }
+            }
             registerIncomingLinkServicesProvider()
         }
     }
@@ -107,8 +109,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard !isTerminating, urls.count == 1, let url = urls.first else { return }
-        incomingLinks?.receive(url)
+        guard !isTerminating else { return }
+        incomingLinks?.receive(urls)
     }
 
     private func registerIncomingLinkServicesProvider() {
@@ -322,9 +324,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func showPendingMainWindow() {
-        guard isMainWindowRequested, hasConfiguredLaunchWindows,
-              !isSettlingLoginLaunch, !isTerminating
-        else { return }
+        guard isMainWindowRequested, ApplicationLifecyclePolicy.canShowRequestedMainWindow(
+            hasConfiguredLaunchWindows: hasConfiguredLaunchWindows,
+            isSettlingLoginLaunch: isSettlingLoginLaunch,
+            isTerminating: isTerminating
+        ) else { return }
 
         isMainWindowRequested = false
 

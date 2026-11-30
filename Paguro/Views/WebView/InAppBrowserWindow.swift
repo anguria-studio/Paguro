@@ -22,6 +22,14 @@ final class InAppBrowserWindow: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// last reference and deallocates the window and its web view; while it sits
     /// here the window stays alive without a controller to own it.
     private static var openWindows: Set<InAppBrowserWindow> = []
+    private static var isLocked = false
+
+    static func setLocked(_ locked: Bool) {
+        isLocked = locked
+        if locked {
+            for browser in openWindows { browser.window.close() }
+        }
+    }
 
     private let window: NSWindow
     private let webView: WKWebView
@@ -31,6 +39,7 @@ final class InAppBrowserWindow: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// `WebViewCoordinator.shouldOpenInAppBrowser`); only http/https should reach
     /// here.
     static func open(_ url: URL) {
+        guard !isLocked else { return }
         openWindows.insert(InAppBrowserWindow(url: url))
     }
 
@@ -89,6 +98,7 @@ final class InAppBrowserWindow: NSObject, WKNavigationDelegate, WKUIDelegate {
     @objc private func windowWillClose(_ notification: Notification) {
         titleObservation?.invalidate()
         titleObservation = nil
+        webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         NotificationCenter.default.removeObserver(

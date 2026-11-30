@@ -1,3 +1,4 @@
+import PaguroCore
 import SwiftData
 import SwiftUI
 
@@ -44,9 +45,7 @@ struct IncomingLinkSheet: View {
                     .foregroundStyle(.red)
             }
             actions(title: "Open Link", disabled: address.isEmpty) {
-                if appState.incomingLinks.submit(address, presentationID: presentationID) {
-                    address = ""
-                } else {
+                if !appState.incomingLinks.submit(address, presentationID: presentationID) {
                     hasInvalidAddress = true
                     addressIsFocused = true
                 }
@@ -63,7 +62,7 @@ struct IncomingLinkSheet: View {
         return VStack(alignment: .leading, spacing: 16) {
             Text(choices.isEmpty ? "No matching account" : "Choose an account")
                 .font(.title2.weight(.semibold))
-            Text(verbatim: url.absoluteString)
+            Text(verbatim: IncomingLinkPolicy.addressString(for: url) ?? url.absoluteString)
                 .font(.paguroBody)
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
@@ -76,16 +75,21 @@ struct IncomingLinkSheet: View {
                         Text(choice.workspaceNames.joined(separator: ", "))
                             .font(.paguroCaption)
                             .foregroundStyle(.secondary)
+                        if let warning = callWarning(for: choice.id) {
+                            Text(warning)
+                                .font(.paguroCaption)
+                                .foregroundStyle(.orange)
+                        }
                     }
                     .accessibilityElement(children: .combine)
                     .tag(choice.id)
                 }
                 .listStyle(.bordered)
-                .frame(height: min(CGFloat(choices.count) * 47 + 8, 220))
+                .frame(height: listHeight(for: choices))
             }
             actions(
-                title: choices.isEmpty ? "Open in Default Browser" : "Open Link",
-                disabled: choices.isEmpty ? appState.incomingLinks.defaultBrowserForURL(url) == nil : selectedChoice == nil
+                title: choices.isEmpty ? unmatchedTitle(for: url) : "Open Link",
+                disabled: !choices.isEmpty && selectedChoice == nil
             ) {
                 appState.incomingLinks.confirm(
                     selectedChoice?.id,
@@ -96,6 +100,23 @@ struct IncomingLinkSheet: View {
         }
         .padding(24)
         .onChange(of: choices) { selectedAccountID = nil }
+    }
+
+    private func unmatchedTitle(for url: URL) -> String {
+        DefaultBrowser.isPaguro(for: url) ? "Open in Paguro Window" : "Open in Default Browser"
+    }
+
+    private func callWarning(for accountID: UUID) -> LocalizedStringKey? {
+        if appState.webViewPool.isCapturingMedia(accountID) {
+            return "Camera or microphone in use. Opening a link can end a call."
+        }
+        guard appState.incomingLinks.presentation?.accountInCall == accountID else { return nil }
+        return "Opening this link can end the current call."
+    }
+
+    private func listHeight(for choices: [IncomingLinkChoice]) -> CGFloat {
+        let calls = choices.count { callWarning(for: $0.id) != nil }
+        return min(CGFloat(choices.count * 47 + calls * 19 + 8), 220)
     }
 
     private func actions(title: String, disabled: Bool, open: @escaping () -> Void) -> some View {

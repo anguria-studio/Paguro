@@ -128,21 +128,15 @@ final class AppState {
 
     @ObservationIgnored private(set) lazy var incomingLinks = IncomingLinkFlow(
         bringWindowForward: { [weak self] in self?.bringMainWindowForward() },
-        canPresent: { [weak self] in self?.canPresentIncomingLink == true },
+        canPresent: { [weak self] ownsSheet in self?.canPresentIncomingLink(ownsSheet: ownsSheet) == true },
         choicesForURL: { [weak self] url in self?.workspaceStore.incomingLinkChoices(for: url) ?? [] },
+        isCapturing: { [weak self] id in self?.webViewPool.isCapturingMedia(id) == true },
+        hasActiveCall: { [weak self] id in await self?.webViewPool.hasActiveCall(for: id) == true },
         openInService: { [weak self] id, url in
             guard let self, let service = self.fetchService(id: id) else { return }
             self.switchToService(service, navigateTo: url, keepCurrentWorkspace: true)
         },
-        defaultBrowserForURL: { url in
-            guard let browser = NSWorkspace.shared.urlForApplication(toOpen: url),
-                  let id = Bundle(url: browser)?.bundleIdentifier,
-                  id != Bundle.main.bundleIdentifier else { return nil }
-            return browser
-        },
-        openInBrowser: { url, browser in
-            NSWorkspace.shared.open([url], withApplicationAt: browser, configuration: .init())
-        }
+        openOutsideService: { WebViewCoordinator.openExternally($0) }
     )
 
     var hasBlockingMainWindowPresentation: Bool {
@@ -150,9 +144,11 @@ final class AppState {
             || mediaPermissions.pendingRequest != nil || mediaPermissions.presencePrompt != nil
     }
 
-    private var canPresentIncomingLink: Bool {
+    private func canPresentIncomingLink(ownsSheet: Bool) -> Bool {
         guard let window = incomingLinkWindow, window.isVisible, !window.isMiniaturized else { return false }
-        return !hasBlockingMainWindowPresentation && window.attachedSheet == nil && NSApp?.modalWindow == nil
+        guard !hasBlockingMainWindowPresentation, ownsSheet || window.attachedSheet == nil else { return false }
+        guard let modalWindow = NSApp?.modalWindow else { return true }
+        return ownsSheet && window.attachedSheet === modalWindow
     }
 
     /// App lock (Touch ID / password), loaded from `PreferencesStore`. `isLocked`
@@ -163,6 +159,7 @@ final class AppState {
     @ObservationIgnored var onLockChanged: (@MainActor (Bool) -> Void)?
     var isLocked = false {
         didSet {
+            InAppBrowserWindow.setLocked(isLocked)
             notificationManager.setAppLocked(isLocked)
             onLockChanged?(isLocked)
             incomingLinks.setLocked(isLocked)
@@ -485,6 +482,8 @@ final class AppState {
     }
 
     func beginOpeningLink() {
+        // Do not queue a form behind another sheet. It would appear unannounced.
+        guard !hasBlockingMainWindowPresentation, incomingLinkWindow?.attachedSheet == nil else { return }
         incomingLinks.beginEntry()
     }
 

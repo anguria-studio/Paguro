@@ -328,32 +328,21 @@ committed page to reload, retry the service home URL in the same account view.
 
 ## Open a link from another app
 
-In apps such as TextEdit, Control-click a web link and choose Open With > Paguro.
-Paguro registers as a viewer for HTTP and HTTPS links. Your Mac keeps its
-current default browser. Each source app controls its link menu.
+Use Open With > Paguro, Services > Open in Paguro, or File > Open Link
+(`Command-O`). The source app controls its own menus. Registering for web links
+does not change the default browser.
 
-Choose File > Open Link (`Command-O`) and paste a web address. You can also
-select a link or its address in another Mac app and choose Services > Open in
-Paguro. The source app controls which selections appear in its Services menu.
-If the action is missing, copy the link and use `Command-O` in Paguro.
-You can assign a keyboard shortcut to the service in System Settings >
-Keyboard > Keyboard Shortcuts > Services.
+Paguro accepts one HTTP or HTTPS address of up to 4,096 bytes, without
+credentials. A notice card reports a link that Open With cannot open. A single
+matching account opens the link in its own web view. Ask first when several
+accounts match, or when the page has an active call or uses the camera or
+microphone. An unmatched link can open in the default browser, or in a Paguro
+window if Paguro is that browser. App Lock closes those windows. Unlock Paguro
+before it shows accounts or opens the link.
 
-Paguro accepts one HTTP or HTTPS address. A single matching account opens the
-full link in its own web view, including after hibernation. If several accounts
-match, choose one. An account shared by two workspaces appears once. If no
-account matches, you can cancel or open the link in your default browser.
-The browser action requires a default handler other than Paguro.
-Unlock Paguro before it shows account choices or opens the link.
-
-Match HTTP and HTTPS links by scheme, host, and effective port. For a Slack
-workspace permalink, prefer a configured home that identifies that workspace.
-The standard Slack catalog home can receive a workspace permalink when no
-configured home identifies the workspace. Never pick the current workspace
-to break a tie for an incoming link.
-
-An ordinary click in Mail still follows the Mac's link settings. The Open
-outside links in Paguro preference applies to links clicked inside Paguro.
+Match by scheme, host, and effective port. For a Slack permalink, prefer a home
+that identifies the workspace, then the standard Slack home. Never use the
+current workspace to break a tie.
 
 ## Popups
 

@@ -120,12 +120,17 @@ final class WebViewCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// Hands `url` to the system handler, but only on a vetted scheme. Anything
     /// else is dropped with a log line rather than silently ignored.
-    nonisolated static func openExternally(_ url: URL) {
+    static func openExternally(_ url: URL) {
         guard WebRoutingPolicy.isSafeForExternalOpen(url) else {
             AppLogger.webView.info("Blocked external open on disallowed scheme: \(url.scheme ?? "none")")
             return
         }
-        NSWorkspace.shared.open(url)
+        // The system would send the link straight back to Paguro.
+        if DefaultBrowser.isPaguro(for: url) {
+            InAppBrowserWindow.open(url)
+        } else {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     // MARK: - Navigation Delegate

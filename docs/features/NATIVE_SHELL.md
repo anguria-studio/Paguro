@@ -592,8 +592,8 @@ override the browser preference.
 
 ### Floating notices
 
-The backup offer, offline status, microphone feedback, capacity notice, and
-passkey notice use floating cards. The store error keeps its full-width strip.
+The backup offer, offline status, microphone feedback, capacity, passkey, and
+refused link notices use floating cards. The store error keeps its full-width strip.
 `ContentView` owns the host above both the shell and first-run screen, below
 the lock overlay. Cards take clicks only inside their frames and do not move
 content or take keyboard focus. Locked windows suppress their announcements.
@@ -603,7 +603,7 @@ and a close button. A drag to the right has the same action as the close button.
 The backup offer keeps Review backups and Not now, with no timer. Dismissal
 means Not now. Offline stays until the connection returns or the user dismisses
 it. A new connection loss raises it again. Microphone feedback lasts two
-seconds. Capacity and passkey notices last 12 seconds. The passkey card has one
+seconds. Capacity, passkey, and refused link notices last 12 seconds. The passkey card has one
 app-wide identity. Switching services neither restarts its timer nor removes it.
 
 The stack shows at most three cards, newest first, with persistent cards taking

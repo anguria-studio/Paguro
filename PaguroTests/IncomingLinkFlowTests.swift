@@ -12,37 +12,150 @@ final class IncomingLinkFlowTests: XCTestCase {
         XCTAssertEqual(Set(try XCTUnwrap(viewer?["CFBundleURLSchemes"] as? [String])), ["http", "https"])
     }
 
-    func testOpenWithBeforeLaunchRoutesOnlyOneValidWebLink() throws {
+    func testPaguroRecognizesItselfAsTheDefaultBrowser() {
+        XCTAssertTrue(DefaultBrowser.isPaguro(applicationURL: Bundle.main.bundleURL))
+        XCTAssertFalse(DefaultBrowser.isPaguro(applicationURL: URL(filePath: "/Applications/Missing Browser.app")))
+        XCTAssertFalse(DefaultBrowser.isPaguro(for: URL(string: "mailto:person@example.com")!))
+    }
+
+    func testOpenWithBeforeLaunchWaitsForStart() async throws {
         let routing = RoutingFixture()
-        routing.choices = [try makeChoice("Personal")]
+        routing.choices = [makeChoice("Personal")]
         let link = try XCTUnwrap(URL(string: "https://github.com/anguria-studio/Paguro"))
         let delegate = AppDelegate()
         delegate.incomingLinks = routing.flow
-        delegate.application(NSApplication.shared, open: [link, link])
-        delegate.application(NSApplication.shared, open: [URL(filePath: "/tmp/example")])
-        routing.flow.start()
-        XCTAssertTrue(routing.openedServiceURLs.isEmpty)
-        XCTAssertEqual(routing.windowRequests, 0)
-
-        let cold = RoutingFixture()
-        cold.choices = routing.choices
-        delegate.incomingLinks = cold.flow
         delegate.application(NSApplication.shared, open: [link])
-        XCTAssertTrue(cold.openedServiceURLs.isEmpty)
-        cold.flow.start()
-        XCTAssertEqual(cold.openedServiceURLs, [link])
+        XCTAssertTrue(routing.openedServiceURLs.isEmpty)
+        routing.flow.start()
+        await routing.flow.callCheck?.value
+        XCTAssertEqual(routing.openedServiceURLs, [link])
     }
 
-    func testUnmatchedLinkStaysOpenIfNoOtherDefaultBrowserIsAvailable() throws {
+    func testOpenWithReportsAnythingExceptOneValidWebLink() async throws {
+        let link = try XCTUnwrap(URL(string: "https://github.com/anguria-studio/Paguro"))
+        for urls in [[link, link], [URL(filePath: "/tmp/example")]] {
+            let routing = RoutingFixture()
+            routing.choices = [makeChoice("Personal")]
+            let delegate = AppDelegate()
+            delegate.incomingLinks = routing.flow
+            delegate.application(NSApplication.shared, open: urls)
+            XCTAssertEqual(routing.windowRequests, 0)
+            routing.flow.start()
+            XCTAssertTrue(routing.flow.showsRefusal)
+            XCTAssertEqual(routing.windowRequests, 1)
+            XCTAssertTrue(routing.openedServiceURLs.isEmpty)
+
+            routing.flow.receive([link])
+            await routing.flow.callCheck?.value
+            XCTAssertFalse(routing.flow.showsRefusal)
+            XCTAssertEqual(routing.openedServiceURLs, [link])
+        }
+    }
+
+    func testOneMatchDuringACallNeedsAChoice() throws {
         let routing = RoutingFixture()
-        let link = try XCTUnwrap(URL(string: "http://example.org/article"))
+        let account = makeChoice("Work")
+        let link = try XCTUnwrap(URL(string: "https://chat.example/thread/12"))
+        routing.choices = [account]
+        routing.accountsInCall = [account.id]
         routing.flow.start()
-        routing.flow.receive(link)
+        routing.flow.receive([link])
+
+        XCTAssertTrue(routing.openedServiceIDs.isEmpty)
         let review = try XCTUnwrap(routing.flow.presentation)
-        routing.defaultBrowser = nil
-        routing.flow.confirm(nil, presentationID: review.id, displayedChoices: [])
-        XCTAssertEqual(routing.flow.presentation?.id, review.id)
-        XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
+        routing.flow.confirm(account.id, presentationID: review.id, displayedChoices: [account])
+        XCTAssertEqual(routing.openedServiceURLs, [link])
+    }
+
+    func testLockDuringCallCheckDefersTheLinkUntilUnlock() async throws {
+        let routing = RoutingFixture()
+        let link = try XCTUnwrap(URL(string: "https://chat.example/thread/1"))
+        routing.choices = [makeChoice("Work")]
+        routing.callProbe = { [unowned routing] _ in
+            routing.flow.setLocked(true)
+            return false
+        }
+        routing.flow.start()
+        routing.flow.receive([link])
+        await routing.flow.callCheck?.value
+        XCTAssertTrue(routing.openedServiceURLs.isEmpty)
+        XCTAssertNil(routing.flow.presentation)
+
+        routing.callProbe = { _ in false }
+        routing.flow.setLocked(false)
+        await routing.flow.callCheck?.value
+        XCTAssertEqual(routing.openedServiceURLs, [link])
+    }
+
+    func testReplacementLinkWinsDuringCallCheck() async throws {
+        let routing = RoutingFixture()
+        let first = try XCTUnwrap(URL(string: "https://chat.example/thread/1"))
+        let latest = try XCTUnwrap(URL(string: "https://chat.example/thread/2"))
+        routing.choices = [makeChoice("Work")]
+        routing.callProbe = { [unowned routing] _ in
+            routing.callProbe = { _ in false }
+            routing.flow.receive([latest])
+            return false
+        }
+        routing.flow.start()
+        routing.flow.receive([first])
+        await routing.flow.callCheck?.value
+        await routing.flow.callCheck?.value
+        XCTAssertEqual(routing.openedServiceURLs, [latest])
+    }
+
+    func testWindowBlockedDuringCallCheckWaitsForResume() async throws {
+        let routing = RoutingFixture()
+        let link = try XCTUnwrap(URL(string: "https://chat.example/thread/1"))
+        routing.choices = [makeChoice("Work")]
+        routing.callProbe = { [unowned routing] _ in
+            routing.windowIsReady = false
+            return false
+        }
+        routing.flow.start()
+        routing.flow.receive([link])
+        await routing.flow.callCheck?.value
+        XCTAssertTrue(routing.openedServiceURLs.isEmpty)
+
+        routing.windowIsReady = true
+        routing.callProbe = { _ in false }
+        routing.flow.resume()
+        await routing.flow.callCheck?.value
+        XCTAssertEqual(routing.openedServiceURLs, [link])
+    }
+
+    func testChangedAccountDuringCallCheckRequiresAChoice() async throws {
+        let routing = RoutingFixture()
+        let link = try XCTUnwrap(URL(string: "https://chat.example/thread/1"))
+        let other = makeChoice("Personal")
+        routing.choices = [makeChoice("Work")]
+        routing.callProbe = { [unowned routing] _ in
+            routing.choices = [other]
+            return false
+        }
+        routing.flow.start()
+        routing.flow.receive([link])
+        await routing.flow.callCheck?.value
+        XCTAssertTrue(routing.openedServiceIDs.isEmpty)
+        let review = try XCTUnwrap(routing.flow.presentation)
+        routing.flow.confirm(other.id, presentationID: review.id, displayedChoices: [other])
+        XCTAssertEqual(routing.openedServiceIDs, [other.id])
+    }
+
+    func testOpenLinkDoesNotReplaceAWaitingLink() async throws {
+        let routing = RoutingFixture()
+        let link = try XCTUnwrap(URL(string: "https://chat.example/thread/12"))
+        routing.choices = [makeChoice("Work")]
+        routing.windowIsReady = false
+        routing.flow.start()
+        routing.flow.receive([link])
+        routing.flow.beginEntry()
+
+        routing.windowIsReady = true
+        routing.flow.resume()
+        await routing.flow.callCheck?.value
+        XCTAssertEqual(routing.openedServiceURLs, [link])
+        XCTAssertNil(routing.flow.presentation)
     }
 
     func testIncomingSheetLetsTheApplicationQuit() {
@@ -52,14 +165,15 @@ final class IncomingLinkFlowTests: XCTestCase {
         XCTAssertFalse(window.preventsApplicationTerminationWhenModal)
     }
 
-    func testOneMatchLoadsTheFullAddressThroughTheChosenAccount() throws {
+    func testOneMatchLoadsTheFullAddressThroughTheChosenAccount() async throws {
         let routing = RoutingFixture()
-        let account = try makeChoice("Work")
+        let account = makeChoice("Work")
         let deepLink = try XCTUnwrap(URL(string: "https://chat.example/thread%2F12?q=a%2Bb#new"))
         routing.choices = [account]
         routing.flow.start()
 
-        routing.flow.receive(deepLink)
+        routing.flow.receive([deepLink])
+        await routing.flow.callCheck?.value
 
         XCTAssertEqual(routing.openedServiceIDs, [account.id])
         XCTAssertEqual(routing.openedServiceURLs.map(\.absoluteString), [deepLink.absoluteString])
@@ -69,8 +183,8 @@ final class IncomingLinkFlowTests: XCTestCase {
 
     func testEntryValidatesBeforeOpeningTheSameAccountChooser() throws {
         let routing = RoutingFixture()
-        let work = try makeChoice("Work")
-        let personal = try makeChoice("Personal")
+        let work = makeChoice("Work")
+        let personal = makeChoice("Personal")
         routing.choices = [personal, work]
         routing.flow.start()
         routing.flow.beginEntry()
@@ -97,14 +211,14 @@ final class IncomingLinkFlowTests: XCTestCase {
         let url = try XCTUnwrap(URL(string: "https://chat.example/thread?a=b#reply"))
         routing.flow.start()
 
-        routing.flow.receive(url)
+        routing.flow.receive([url])
         XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
         let cancelled = try XCTUnwrap(routing.flow.presentation)
         routing.flow.cancel(presentationID: cancelled.id)
         routing.flow.confirm(nil, presentationID: cancelled.id, displayedChoices: [])
         XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
 
-        routing.flow.receive(url)
+        routing.flow.receive([url])
         let review = try XCTUnwrap(routing.flow.presentation)
         routing.flow.confirm(nil, presentationID: review.id, displayedChoices: [])
         XCTAssertEqual(routing.openedBrowserURLs, [url])
@@ -113,12 +227,12 @@ final class IncomingLinkFlowTests: XCTestCase {
 
     func testChangedAccountsRequireAChoiceFromTheRefreshedList() throws {
         let routing = RoutingFixture()
-        let work = try makeChoice("Work")
-        let personal = try makeChoice("Personal")
+        let work = makeChoice("Work")
+        let personal = makeChoice("Personal")
         let url = try XCTUnwrap(URL(string: "https://chat.example/thread/12"))
         routing.choices = [personal, work]
         routing.flow.start()
-        routing.flow.receive(url)
+        routing.flow.receive([url])
         let review = try XCTUnwrap(routing.flow.presentation)
         routing.choices = [work]
 
@@ -131,18 +245,18 @@ final class IncomingLinkFlowTests: XCTestCase {
         XCTAssertEqual(routing.openedServiceIDs, [work.id])
     }
 
-    func testLatestValidRequestWaitsForStartWindowAndUnlock() throws {
+    func testLatestValidRequestWaitsForStartWindowAndUnlock() async throws {
         let routing = RoutingFixture()
         routing.windowIsReady = false
-        routing.choices = [try makeChoice("Work")]
+        routing.choices = [makeChoice("Work")]
         let earlier = try XCTUnwrap(URL(string: "https://chat.example/thread/1"))
         let latest = try XCTUnwrap(URL(string: "https://chat.example/thread/2"))
         let unsafe = try XCTUnwrap(URL(string: "https://user@chat.example/thread/3"))
         routing.flow.setLocked(true)
 
-        routing.flow.receive(earlier)
-        routing.flow.receive(latest)
-        routing.flow.receive(unsafe)
+        routing.flow.receive([earlier])
+        routing.flow.receive([latest])
+        routing.flow.receive([unsafe])
         XCTAssertEqual(routing.windowRequests, 0)
         routing.flow.start()
         XCTAssertEqual(routing.windowRequests, 1)
@@ -152,6 +266,7 @@ final class IncomingLinkFlowTests: XCTestCase {
 
         routing.windowIsReady = true
         routing.flow.resume()
+        await routing.flow.callCheck?.value
         XCTAssertEqual(routing.openedServiceURLs, [latest])
     }
 
@@ -159,7 +274,7 @@ final class IncomingLinkFlowTests: XCTestCase {
         let routing = RoutingFixture()
         let url = try XCTUnwrap(URL(string: "https://chat.example/thread/12"))
         routing.flow.start()
-        routing.flow.receive(url)
+        routing.flow.receive([url])
         let old = try XCTUnwrap(routing.flow.presentation)
 
         routing.flow.setLocked(true)
@@ -179,10 +294,10 @@ final class IncomingLinkFlowTests: XCTestCase {
         let first = try XCTUnwrap(URL(string: "https://chat.example/thread/1"))
         let second = try XCTUnwrap(URL(string: "https://chat.example/thread/2"))
         routing.flow.start()
-        routing.flow.receive(first)
+        routing.flow.receive([first])
         let firstReview = try XCTUnwrap(routing.flow.presentation)
 
-        routing.flow.receive(second)
+        routing.flow.receive([second])
         XCTAssertEqual(routing.flow.presentation?.id, firstReview.id)
         routing.windowIsReady = false
         routing.flow.cancel(presentationID: firstReview.id)
@@ -202,16 +317,17 @@ final class IncomingLinkFlowTests: XCTestCase {
         routing.windowIsReady = false
         routing.flow.start()
         let url = try XCTUnwrap(URL(string: "https://chat.example/thread/12"))
-        routing.flow.receive(url)
+        routing.flow.receive([url])
         routing.flow.stop()
 
         routing.windowIsReady = true
         routing.flow.resume()
-        routing.flow.receive(url)
+        routing.flow.receive([url])
         routing.flow.beginEntry()
 
         XCTAssertEqual(routing.windowRequests, 1)
         XCTAssertNil(routing.flow.presentation)
+        XCTAssertFalse(routing.flow.showsRefusal)
         XCTAssertTrue(routing.openedServiceIDs.isEmpty)
         XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
     }
@@ -254,22 +370,9 @@ final class IncomingLinkFlowTests: XCTestCase {
         ModelFixtures.link(second, to: work, sortOrder: 0, in: context)
         try context.save()
 
-        let dataStores = DataStoreManager(arguments: [FirstRunPreviewConfiguration.launchArgument])
-        let scripts = UserScriptManager()
-        let badgeManager = BadgeManager()
-        let blocker = ContentBlockerManager()
-        let pool = WebViewPool(dataStoreManager: dataStores, userScriptManager: scripts, contentBlocker: blocker)
-        let state = AppState(
-            dataStoreManager: dataStores,
-            userScriptManager: scripts,
-            badgeManager: badgeManager,
-            notificationManager: NotificationManager(badgeManager: badgeManager),
-            transientBadgeFetcher: TransientBadgeFetcher(badgeManager: badgeManager, dataStoreManager: dataStores),
-            contentBlocker: blocker,
-            webViewPool: pool,
-            networkMonitor: NetworkMonitor(monitorsPath: false),
-            preparedStore: preparedStore
-        )
+        let state = makeState(preparedStore)
+        let pool = state.webViewPool
+        let dataStores = state.dataStoreManager
         defer { pool.shutdown() }
 
         state.selectedSpaceID = personal.id
@@ -280,8 +383,8 @@ final class IncomingLinkFlowTests: XCTestCase {
         state.incomingLinkWindowDidBecomeAvailable(window)
         // Start only the incoming routing path to keep permissions and preload out of the fixture.
         state.incomingLinks.start()
-        let address = "http://localhost:8137/thread%2F12?q=a%2Bb#new"
-        let link = try XCTUnwrap(URL(string: address))
+        let address = "http://localhost:8137/thread|12%2F34?filter[]=a%2Bb#/room/#new"
+        let link = NSURL(absoluteURLWithDataRepresentation: Data(address.utf8), relativeTo: nil) as URL
         let delegate = AppDelegate()
         delegate.incomingLinks = state.incomingLinks
         delegate.application(NSApplication.shared, open: [link])
@@ -292,7 +395,7 @@ final class IncomingLinkFlowTests: XCTestCase {
         let workView = pool.webView(for: second)
         let capture = IncomingNavigationCapture { url in
             guard url?.path.hasPrefix("/thread") == true else { return }
-            XCTAssertEqual(url?.absoluteString, address)
+            XCTAssertEqual(url?.dataRepresentation, Data(address.utf8))
             requested.fulfill()
         }
         workView.navigationDelegate = capture
@@ -309,6 +412,75 @@ final class IncomingLinkFlowTests: XCTestCase {
         XCTAssertFalse(workView.configuration.websiteDataStore === dataStores.dataStore(forIdentifier: first.dataStoreIdentifier))
         await fulfillment(of: [requested], timeout: 10)
         withExtendedLifetime((window, capture)) {}
+    }
+
+    func testAppLockClosesBrowserWindowsAndBlocksOpeningUntilUnlock() throws {
+        let state = makeState(try makeIsolatedStore())
+        state.appLockEnabled = true
+        let address = try XCTUnwrap(URL(string: "http://127.0.0.1/"))
+        let app = NSApplication.shared
+        let originalWindows = Set(app.windows)
+        func visibleBrowsers() -> [NSWindow] {
+            app.windows.filter { !originalWindows.contains($0) && $0.isVisible && $0.contentView is WKWebView }
+        }
+        defer {
+            state.isLocked = false
+            visibleBrowsers().forEach { $0.close() }
+            state.webViewPool.shutdown()
+        }
+
+        InAppBrowserWindow.open(address)
+        InAppBrowserWindow.open(address)
+        XCTAssertEqual(visibleBrowsers().count, 2)
+        state.lock()
+        XCTAssertTrue(visibleBrowsers().isEmpty)
+        InAppBrowserWindow.open(address)
+        XCTAssertTrue(visibleBrowsers().isEmpty)
+        state.isLocked = false
+        InAppBrowserWindow.open(address)
+        XCTAssertEqual(visibleBrowsers().count, 1)
+    }
+
+    func testSingleAccountWithAConnectedPeerAndNoCaptureRequiresConfirmation() async throws {
+        let store = try makeIsolatedStore()
+        let context = store.container.mainContext
+        let space = Space(name: "Personal")
+        let service = ServiceInstance(label: "Chat", url: "http://localhost:8137/")
+        context.insert(space)
+        context.insert(service)
+        ModelFixtures.link(service, to: space, sortOrder: 0, in: context)
+        try context.save()
+        let state = makeState(store)
+        defer { state.webViewPool.shutdown() }
+        _ = state.webViewPool.webView(for: service)
+        state.webViewPool.callDetectionProbe = { id in id == service.id }
+        XCTAssertFalse(state.webViewPool.isCapturingMedia(service.id))
+        let window = AvailableLinkWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        state.incomingLinkWindowDidBecomeAvailable(window)
+        state.incomingLinks.start()
+        state.incomingLinks.receive([try XCTUnwrap(URL(string: service.url + "thread"))])
+        await state.incomingLinks.callCheck?.value
+        XCTAssertEqual(state.incomingLinks.presentation?.accountInCall, service.id)
+        withExtendedLifetime(window) {}
+    }
+
+    private func makeState(_ preparedStore: StoreLoader.PreparedStore) -> AppState {
+        let dataStores = DataStoreManager(arguments: [FirstRunPreviewConfiguration.launchArgument])
+        let scripts = UserScriptManager()
+        let badgeManager = BadgeManager()
+        let blocker = ContentBlockerManager()
+        let pool = WebViewPool(dataStoreManager: dataStores, userScriptManager: scripts, contentBlocker: blocker)
+        return AppState(
+            dataStoreManager: dataStores,
+            userScriptManager: scripts,
+            badgeManager: badgeManager,
+            notificationManager: NotificationManager(badgeManager: badgeManager),
+            transientBadgeFetcher: TransientBadgeFetcher(badgeManager: badgeManager, dataStoreManager: dataStores),
+            contentBlocker: blocker,
+            webViewPool: pool,
+            networkMonitor: NetworkMonitor(monitorsPath: false),
+            preparedStore: preparedStore
+        )
     }
 
     private func makeIsolatedStore() throws -> StoreLoader.PreparedStore {
@@ -344,12 +516,11 @@ final class IncomingLinkFlowTests: XCTestCase {
     }
     #endif
 
-    private func makeChoice(_ workspace: String) throws -> IncomingLinkChoice {
+    private func makeChoice(_ workspace: String) -> IncomingLinkChoice {
         IncomingLinkChoice(
             id: UUID(),
             label: "Chat",
-            workspaceNames: [workspace],
-            homeURL: try XCTUnwrap(URL(string: "https://chat.example"))
+            workspaceNames: [workspace]
         )
     }
 
@@ -360,21 +531,20 @@ final class IncomingLinkFlowTests: XCTestCase {
         var openedServiceIDs: [UUID] = []
         var openedServiceURLs: [URL] = []
         var openedBrowserURLs: [URL] = []
-        var defaultBrowser: URL? = URL(filePath: "/Applications/Test Browser.app")
+        var callProbe: @MainActor (UUID) async -> Bool = { _ in false }
+        var accountsInCall: Set<UUID> = []
 
         @MainActor lazy var flow = IncomingLinkFlow(
             bringWindowForward: { [unowned self] in self.windowRequests += 1 },
-            canPresent: { [unowned self] in self.windowIsReady },
+            canPresent: { [unowned self] _ in self.windowIsReady },
             choicesForURL: { [unowned self] _ in self.choices },
+            isCapturing: { [unowned self] in self.accountsInCall.contains($0) },
+            hasActiveCall: { [unowned self] id in await self.callProbe(id) },
             openInService: { [unowned self] id, url in
                 self.openedServiceIDs.append(id)
                 self.openedServiceURLs.append(url)
             },
-            defaultBrowserForURL: { [unowned self] _ in self.defaultBrowser },
-            openInBrowser: { [unowned self] url, browser in
-                XCTAssertEqual(browser, self.defaultBrowser)
-                self.openedBrowserURLs.append(url)
-            }
+            openOutsideService: { [unowned self] in self.openedBrowserURLs.append($0) }
         )
     }
 }

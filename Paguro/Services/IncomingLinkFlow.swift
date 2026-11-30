@@ -6,7 +6,6 @@ struct IncomingLinkChoice: Equatable, Identifiable {
     let id: UUID
     let label: String
     let workspaceNames: [String]
-    let homeURL: URL
 }
 
 struct IncomingLinkPresentation: Identifiable {
@@ -17,6 +16,7 @@ struct IncomingLinkPresentation: Identifiable {
 
     let id: UUID
     let content: Content
+    var accountInCall: UUID?
 }
 
 /// Coordinates incoming links and keeps deferred requests in memory.
@@ -24,43 +24,53 @@ struct IncomingLinkPresentation: Identifiable {
 @Observable
 final class IncomingLinkFlow {
     private(set) var presentation: IncomingLinkPresentation?
+    /// Open With has no error route of its own, so the main window reports it.
+    private(set) var showsRefusal = false
     @ObservationIgnored private var pending: IncomingLinkPresentation.Content?
     @ObservationIgnored private var hasStarted = false
     @ObservationIgnored private var isLocked = false
     @ObservationIgnored private var hasStopped = false
 
+    @ObservationIgnored private(set) var callCheck: Task<Void, Never>?
+    @ObservationIgnored private var checkingURL: URL?
+
     private let bringWindowForward: () -> Void
-    private let canPresent: () -> Bool
+    private let canPresent: (_ ownsSheet: Bool) -> Bool
     private let choicesForURL: (URL) -> [IncomingLinkChoice]
+    private let isCapturing: (UUID) -> Bool
+    private let hasActiveCall: @MainActor (UUID) async -> Bool
     private let openInService: (UUID, URL) -> Void
-    let defaultBrowserForURL: (URL) -> URL?
-    private let openInBrowser: (URL, URL) -> Void
+    private let openOutsideService: (URL) -> Void
 
     init(
         bringWindowForward: @escaping () -> Void,
-        canPresent: @escaping () -> Bool,
+        canPresent: @escaping (_ ownsSheet: Bool) -> Bool,
         choicesForURL: @escaping (URL) -> [IncomingLinkChoice],
+        isCapturing: @escaping (UUID) -> Bool,
+        hasActiveCall: @escaping @MainActor (UUID) async -> Bool,
         openInService: @escaping (UUID, URL) -> Void,
-        defaultBrowserForURL: @escaping (URL) -> URL?,
-        openInBrowser: @escaping (URL, URL) -> Void
+        openOutsideService: @escaping (URL) -> Void
     ) {
         self.bringWindowForward = bringWindowForward
         self.canPresent = canPresent
         self.choicesForURL = choicesForURL
+        self.isCapturing = isCapturing
+        self.hasActiveCall = hasActiveCall
         self.openInService = openInService
-        self.defaultBrowserForURL = defaultBrowserForURL
-        self.openInBrowser = openInBrowser
+        self.openOutsideService = openOutsideService
     }
 
     func start() {
         guard !hasStarted, !hasStopped else { return }
         hasStarted = true
-        if pending != nil { bringWindowForward() }
+        if pending != nil || showsRefusal { bringWindowForward() }
         resume()
     }
 
     func stop() {
         hasStopped = true
+        cancelCallCheck()
+        showsRefusal = false
         pending = nil
         presentation = nil
     }
@@ -70,26 +80,44 @@ final class IncomingLinkFlow {
         isLocked = locked
         if locked {
             // Keep one verified address and discard any unfinished text draft.
-            if pending == nil, case let .review(url)? = presentation?.content {
-                pending = .review(url)
+            if pending == nil {
+                if let checkingURL {
+                    pending = .review(checkingURL)
+                } else if case let .review(url)? = presentation?.content {
+                    pending = .review(url)
+                }
             }
+            cancelCallCheck()
             presentation = nil
         } else {
             resume()
         }
     }
 
-    func receive(_ url: URL) {
-        guard !hasStopped, let url = IncomingLinkPolicy.validatedURL(url.absoluteString) else { return }
+    func receive(_ urls: [URL]) {
+        guard !hasStopped else { return }
+        guard urls.count == 1, let address = urls.first.flatMap(IncomingLinkPolicy.addressString),
+              let url = IncomingLinkPolicy.validatedURL(address) else {
+            showsRefusal = true
+            if hasStarted { bringWindowForward() }
+            return
+        }
+        showsRefusal = false
         enqueue(.review(url))
     }
 
+    func dismissRefusal() {
+        showsRefusal = false
+    }
+
     func beginEntry() {
-        guard !hasStopped, !isLocked, presentation == nil else { return }
+        // A link that waits behind another sheet keeps its place.
+        guard !hasStopped, !isLocked, presentation == nil, pending == nil, callCheck == nil else { return }
         enqueue(.entry)
     }
 
     private func enqueue(_ request: IncomingLinkPresentation.Content) {
+        if presentation == nil { cancelCallCheck() }
         pending = request
         if hasStarted { bringWindowForward() }
         resume()
@@ -97,7 +125,7 @@ final class IncomingLinkFlow {
 
     func resume() {
         guard hasStarted, !hasStopped, !isLocked, presentation == nil,
-              let request = pending, canPresent() else { return }
+              callCheck == nil, let request = pending, canPresent(false) else { return }
 
         pending = nil
         switch request {
@@ -118,12 +146,46 @@ final class IncomingLinkFlow {
 
     private func resolve(_ url: URL, presentationID: UUID) {
         let choices = choicesForURL(url)
-        if choices.count == 1, let choice = choices.first {
-            presentation = nil
-            openInService(choice.id, url)
-        } else {
+        cancelCallCheck()
+        guard choices.count == 1, let account = choices.first else {
             presentation = IncomingLinkPresentation(id: presentationID, content: .review(url))
+            return
         }
+        if isCapturing(account.id) {
+            presentation = IncomingLinkPresentation(id: presentationID, content: .review(url), accountInCall: account.id)
+            return
+        }
+
+        // A listen-only call can keep a peer connection open without capturing media.
+        checkingURL = url
+        callCheck = Task { [weak self, hasActiveCall] in
+            guard !Task.isCancelled else { return }
+            let connected = await hasActiveCall(account.id)
+            guard !Task.isCancelled, let self else { return }
+            self.callCheck = nil
+            self.checkingURL = nil
+            guard self.canPresent(self.presentation?.id == presentationID) else {
+                if self.pending == nil { self.pending = .review(url) }
+                self.presentation = nil
+                return
+            }
+
+            let inCall = connected || self.isCapturing(account.id)
+            if !inCall && self.choicesForURL(url) == choices {
+                self.presentation = nil
+                self.openInService(account.id, url)
+            } else {
+                self.presentation = IncomingLinkPresentation(
+                    id: presentationID, content: .review(url), accountInCall: inCall ? account.id : nil
+                )
+            }
+        }
+    }
+
+    private func cancelCallCheck() {
+        callCheck?.cancel()
+        callCheck = nil
+        checkingURL = nil
     }
 
     func confirm(
@@ -140,14 +202,15 @@ final class IncomingLinkFlow {
         if let choiceID, currentChoices.contains(where: { $0.id == choiceID }) {
             presentation = nil
             openInService(choiceID, url)
-        } else if choiceID == nil, currentChoices.isEmpty, let browser = defaultBrowserForURL(url) {
+        } else if choiceID == nil, currentChoices.isEmpty {
             presentation = nil
-            openInBrowser(url, browser)
+            openOutsideService(url)
         }
     }
 
     func cancel(presentationID: UUID) {
         guard presentation?.id == presentationID else { return }
+        cancelCallCheck()
         presentation = nil
     }
 

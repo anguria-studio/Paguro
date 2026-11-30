@@ -23,6 +23,7 @@ final class IncomingLinkServicesProvider: NSObject {
     }
 }
 
+/// Reads one selection. PaguroCore decides if its addresses agree.
 @MainActor
 enum IncomingLinkPasteboard {
     private static let maximumRichTextBytes = 64 * 1024
@@ -34,35 +35,33 @@ enum IncomingLinkPasteboard {
               !item.types.contains(.multipleTextSelection)
         else { return nil }
 
-        let textURL = item.data(forType: .string).flatMap(Self.textURL)
-        let target: URL?
+        var selection = IncomingLinkSelection()
         if let data = item.data(forType: .URL), !data.isEmpty {
-            guard let explicitURL = Self.textURL(from: data) else { return nil }
-            target = explicitURL
-        } else {
-            target = nil
+            guard let destination = address(from: data) else { return nil }
+            selection.destinations.append(destination)
         }
-
         if let data = item.data(forType: .rtf), !data.isEmpty {
-            guard let richURL = richTextURL(from: data, expectedURL: target),
-                  textURL == nil || textURL == richURL
-            else { return nil }
-            return richURL
+            guard let richText = richText(from: data) else { return nil }
+            selection.texts.append(richText.text)
+            if let destination = richText.destination { selection.destinations.append(destination) }
         }
-
-        // An explicit URL can have a title. If the title is a URL too, it must match.
-        guard target == nil || textURL == nil || target == textURL else { return nil }
-        return target ?? textURL
+        if let data = item.data(forType: .string) {
+            if let text = address(from: data) {
+                selection.texts.append(text)
+            } else if selection.destinations.isEmpty {
+                return nil
+            }
+        }
+        return selection.url
     }
 
-    private static func textURL(from data: Data) -> URL? {
-        guard data.count <= IncomingLinkPolicy.maximumURLBytes,
-              let string = String(data: data, encoding: .utf8)
-        else { return nil }
-        return IncomingLinkPolicy.validatedURL(string)
+    private static func address(from data: Data) -> String? {
+        guard data.count <= IncomingLinkPolicy.maximumURLBytes else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
-    private static func richTextURL(from data: Data, expectedURL: URL?) -> URL? {
+    /// Returns nil if the selection is not plain text or one complete hyperlink.
+    private static func richText(from data: Data) -> (text: String, destination: String?)? {
         // Decode only the RTF data supplied with the selection.
         guard data.count <= maximumRichTextBytes,
               data.starts(with: "{\\rtf".utf8),
@@ -78,28 +77,18 @@ enum IncomingLinkPasteboard {
 
         let selection = NSRange(location: start.location, length: NSMaxRange(end) - start.location)
         let fullRange = NSRange(location: 0, length: richText.length)
-        var effectiveRange = NSRange()
+        var linkRange = NSRange()
         let link = richText.attribute(
-            .link,
-            at: selection.location,
-            longestEffectiveRange: &effectiveRange,
-            in: fullRange
+            .link, at: selection.location, longestEffectiveRange: &linkRange, in: fullRange
         )
-        let visibleURL = IncomingLinkPolicy.validatedURL(characters.substring(with: selection))
+        let text = characters.substring(with: selection)
         guard let link else {
-            guard effectiveRange == fullRange,
-                  visibleURL == nil || expectedURL == nil || visibleURL == expectedURL
-            else { return nil }
-            return expectedURL ?? IncomingLinkPolicy.validatedURL(richText.string)
+            return linkRange == fullRange ? (text, nil) : nil
         }
 
-        // Only a single hyperlink that covers the full selection can supply a target.
-        guard NSIntersectionRange(effectiveRange, selection) == selection,
-              let target = (link as? URL)?.absoluteString ?? link as? String,
-              let url = IncomingLinkPolicy.validatedURL(target),
-              expectedURL == nil || expectedURL == url,
-              visibleURL == nil || visibleURL == url
+        guard NSIntersectionRange(linkRange, selection) == selection,
+              let destination = (link as? URL).flatMap(IncomingLinkPolicy.addressString) ?? link as? String
         else { return nil }
-        return url
+        return (text, destination)
     }
 }

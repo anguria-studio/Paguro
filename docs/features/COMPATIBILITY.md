@@ -130,29 +130,18 @@ You do not have to select **Read marker** after the new launch.
 The diagnostic report contains the fixture account label and a marker-present flag.
 It does not contain the marker value.
 
-## Test Open With in TextEdit
+## Test links from other apps
 
-1. Note the default web browser in System Settings. Launch Paguro once and
-   add the GitHub service. A public repository works without a GitHub login.
-2. In a rich text document in TextEdit, add a link to
+1. Add the GitHub service. In a rich text TextEdit document, add a link to
    `https://github.com/anguria-studio/Paguro`.
-3. Quit Paguro. Control-click the link and choose Open With > Paguro.
-   Check that the GitHub service opens the Paguro repository.
-4. Repeat with Paguro running. Check that the default browser still has the
-   default label in the Open With menu.
-
-## Test Open in Paguro from Mail
-
-1. Add both fixture accounts from the previous test. Quit Paguro.
-2. In a test message, select a single hyperlink labeled **View conversation**.
-   Use `https://localhost:8443/?source=mail#reply` as its address.
-3. Choose Mail > Services > Open in Paguro. Check that Paguro opens its window
-   and shows both fixture accounts. Choose one and check its marker and full URL.
-4. Repeat after closing the main window. With app lock on, check that the
-   account names and destination appear only after unlock.
-5. If the host provides only the label, use Mail's Copy Link command and
-   paste the address in Paguro with `Command-O`. Record the source app and
-   macOS version when reporting differences.
+2. Quit Paguro. Control-click the link and choose Open With > Paguro. Check that
+   the GitHub service opens the repository. Repeat with Paguro running.
+3. Add both accounts from "Test two accounts on one origin". In a Mail message,
+   link **View conversation** to `https://localhost:8443/?source=mail#reply`.
+4. Select the link and choose Mail > Services > Open in Paguro Compatibility.
+   Check that Paguro offers both accounts and opens the full address. Repeat with
+   the window closed, then with app lock on.
+5. Check that the default browser did not change.
 
 ## Read the diagnostic trace
 

@@ -58,6 +58,11 @@ class ReleaseMetadataTests(unittest.TestCase):
                     self.check()
                 self.info[key] = original
 
+    def test_both_projects_register_the_same_link_routes(self):
+        normal = plistlib.loads((ROOT / 'Paguro/Info.plist').read_bytes())
+        for key in ['CFBundleURLTypes', 'NSServices']:
+            self.assertEqual(self.info[key], normal[key])
+
     def test_normal_project_has_no_update_configuration(self):
         normal = plistlib.loads((ROOT / 'Paguro/Info.plist').read_bytes())
         self.assertFalse(any(key.startswith('SU') for key in normal))
