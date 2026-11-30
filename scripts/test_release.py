@@ -60,7 +60,10 @@ class ReleaseMetadataTests(unittest.TestCase):
 
     def test_both_projects_register_the_same_link_routes(self):
         normal = plistlib.loads((ROOT / 'Paguro/Info.plist').read_bytes())
-        for key in ['CFBundleURLTypes', 'NSServices']:
+        schemes = normal['CFBundleURLTypes'][0]['CFBundleURLSchemes']
+        self.assertEqual(set(schemes), {'http', 'https'})
+        self.assertEqual(normal['NSAppTransportSecurity'], {'NSAllowsArbitraryLoadsInWebContent': True})
+        for key in ['CFBundleURLTypes', 'NSServices', 'NSAppTransportSecurity']:
             self.assertEqual(self.info[key], normal[key])
 
     def test_normal_project_has_no_update_configuration(self):

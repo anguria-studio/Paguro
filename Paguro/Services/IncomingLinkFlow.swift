@@ -40,7 +40,7 @@ final class IncomingLinkFlow {
     private let isCapturing: (UUID) -> Bool
     private let hasActiveCall: @MainActor (UUID) async -> Bool
     private let openInService: (UUID, URL) -> Void
-    private let openOutsideService: (URL) -> Void
+    private let openInPaguroWindow: (URL) -> Void
 
     init(
         bringWindowForward: @escaping () -> Void,
@@ -49,7 +49,7 @@ final class IncomingLinkFlow {
         isCapturing: @escaping (UUID) -> Bool,
         hasActiveCall: @escaping @MainActor (UUID) async -> Bool,
         openInService: @escaping (UUID, URL) -> Void,
-        openOutsideService: @escaping (URL) -> Void
+        openInPaguroWindow: @escaping (URL) -> Void
     ) {
         self.bringWindowForward = bringWindowForward
         self.canPresent = canPresent
@@ -57,7 +57,7 @@ final class IncomingLinkFlow {
         self.isCapturing = isCapturing
         self.hasActiveCall = hasActiveCall
         self.openInService = openInService
-        self.openOutsideService = openOutsideService
+        self.openInPaguroWindow = openInPaguroWindow
     }
 
     func start() {
@@ -147,6 +147,11 @@ final class IncomingLinkFlow {
     private func resolve(_ url: URL, presentationID: UUID) {
         let choices = choicesForURL(url)
         cancelCallCheck()
+        guard !choices.isEmpty else {
+            presentation = nil
+            openInPaguroWindow(url)
+            return
+        }
         guard choices.count == 1, let account = choices.first else {
             presentation = IncomingLinkPresentation(id: presentationID, content: .review(url))
             return
@@ -171,7 +176,11 @@ final class IncomingLinkFlow {
             }
 
             let inCall = connected || self.isCapturing(account.id)
-            if !inCall && self.choicesForURL(url) == choices {
+            let currentChoices = self.choicesForURL(url)
+            if currentChoices.isEmpty {
+                self.presentation = nil
+                self.openInPaguroWindow(url)
+            } else if !inCall && currentChoices == choices {
                 self.presentation = nil
                 self.openInService(account.id, url)
             } else {
@@ -204,7 +213,7 @@ final class IncomingLinkFlow {
             openInService(choiceID, url)
         } else if choiceID == nil, currentChoices.isEmpty {
             presentation = nil
-            openOutsideService(url)
+            openInPaguroWindow(url)
         }
     }
 

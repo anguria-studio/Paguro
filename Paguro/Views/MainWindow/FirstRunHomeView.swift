@@ -40,6 +40,9 @@ struct FirstRunHomeView: View {
                 ScrollView {
                     VStack(spacing: 22) {
                         header
+                        Button("Open Link…") { appState.beginOpeningLink() }
+                            .disabled(!allowsActions || appState.isLocked)
+                            .accessibilityIdentifier("welcome.openLink")
                         if let setup { setupCard(setup) }
                     }
                     .padding(.vertical, 24)

@@ -1,8 +1,8 @@
 import AppKit
+import PaguroCore
 import WebKit
 
-/// A small in-app browser window for links that leave a service, used when the
-/// user has turned on "open links in Paguro" for that service.
+/// An isolated window for web links that open outside a service account.
 ///
 /// Deliberately separate from the OAuth popup path in `WebViewCoordinator`: that
 /// one is single-slot, reloads its opener when it closes, and shares the
@@ -33,6 +33,7 @@ final class InAppBrowserWindow: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     private let window: NSWindow
     private let webView: WKWebView
+    private var urlObservation: NSKeyValueObservation?
     private var titleObservation: NSKeyValueObservation?
 
     /// Opens `url` in a new in-app browser window. Callers gate the scheme (see
@@ -69,6 +70,14 @@ final class InAppBrowserWindow: NSObject, WKNavigationDelegate, WKUIDelegate {
         window.isReleasedWhenClosed = false
         window.contentView = webView
         window.title = url.host ?? "Paguro"
+        window.subtitle = IncomingLinkPolicy.addressString(for: url) ?? url.absoluteString
+        installBrowserMenu()
+        urlObservation = webView.observe(\.url, options: [.new]) { [weak window] _, change in
+            guard let url = change.newValue ?? nil else { return }
+            Task { @MainActor in
+                window?.subtitle = IncomingLinkPolicy.addressString(for: url) ?? url.absoluteString
+            }
+        }
         window.center()
         window.makeKeyAndOrderFront(nil)
 
@@ -98,6 +107,8 @@ final class InAppBrowserWindow: NSObject, WKNavigationDelegate, WKUIDelegate {
     @objc private func windowWillClose(_ notification: Notification) {
         titleObservation?.invalidate()
         titleObservation = nil
+        urlObservation?.invalidate()
+        urlObservation = nil
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
@@ -138,5 +149,44 @@ final class InAppBrowserWindow: NSObject, WKNavigationDelegate, WKUIDelegate {
             webView.load(URLRequest(url: url))
         }
         return nil
+    }
+}
+
+extension InAppBrowserWindow: NSMenuDelegate {
+    private func installBrowserMenu() {
+        let picker = NSPopUpButton(frame: .zero, pullsDown: true)
+        picker.addItem(withTitle: "Open in Browser")
+        picker.bezelStyle = .rounded
+        picker.menu?.delegate = self
+        picker.sizeToFit()
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .right
+        accessory.view = picker
+        window.addTitlebarAccessoryViewController(accessory)
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        while menu.numberOfItems > 1 { menu.removeItem(at: 1) }
+        guard let url = currentWebURL else { return }
+        let workspace = NSWorkspace.shared
+        let browser = workspace.urlForApplication(toOpen: url)
+        for app in workspace.urlsForApplications(toOpen: url) where !DefaultBrowser.isPaguro(applicationURL: app) {
+            let name = FileManager.default.displayName(atPath: app.path)
+            let item = menu.addItem(withTitle: name, action: #selector(openInBrowser(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = app
+            if app == browser { item.state = .on }
+        }
+    }
+
+    private var currentWebURL: URL? {
+        guard !Self.isLocked, let url = webView.url,
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return nil }
+        return url
+    }
+
+    @objc private func openInBrowser(_ sender: NSMenuItem) {
+        guard let url = currentWebURL, let app = sender.representedObject as? URL else { return }
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 }

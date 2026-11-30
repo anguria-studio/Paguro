@@ -136,7 +136,7 @@ final class AppState {
             guard let self, let service = self.fetchService(id: id) else { return }
             self.switchToService(service, navigateTo: url, keepCurrentWorkspace: true)
         },
-        openOutsideService: { WebViewCoordinator.openExternally($0) }
+        openInPaguroWindow: { InAppBrowserWindow.open($0) }
     )
 
     var hasBlockingMainWindowPresentation: Bool {

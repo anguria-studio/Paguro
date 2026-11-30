@@ -141,7 +141,12 @@ It does not contain the marker value.
 4. Select the link and choose Mail > Services > Open in Paguro Compatibility.
    Check that Paguro offers both accounts and opens the full address. Repeat with
    the window closed, then with app lock on.
-5. Check that the default browser did not change.
+5. With Chrome as the default, repeat on the App Store and Developer ID Release
+   builds. Send an unconfigured HTTP and HTTPS deep link to each build at
+   launch and while it runs. Check the page and the full address in the Paguro
+   window. Click an ordinary link in TextEdit and check that Chrome opens it.
+6. On the welcome screen, choose Open Link and enter a web address before
+   adding a service. Check that it opens in an isolated window.
 
 ## Read the diagnostic trace
 

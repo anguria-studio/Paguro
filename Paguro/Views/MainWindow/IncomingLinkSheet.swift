@@ -88,7 +88,7 @@ struct IncomingLinkSheet: View {
                 .frame(height: listHeight(for: choices))
             }
             actions(
-                title: choices.isEmpty ? unmatchedTitle(for: url) : "Open Link",
+                title: choices.isEmpty ? "Open in Paguro Window" : "Open Link",
                 disabled: !choices.isEmpty && selectedChoice == nil
             ) {
                 appState.incomingLinks.confirm(
@@ -100,10 +100,6 @@ struct IncomingLinkSheet: View {
         }
         .padding(24)
         .onChange(of: choices) { selectedAccountID = nil }
-    }
-
-    private func unmatchedTitle(for url: URL) -> String {
-        DefaultBrowser.isPaguro(for: url) ? "Open in Paguro Window" : "Open in Default Browser"
     }
 
     private func callWarning(for accountID: UUID) -> LocalizedStringKey? {

@@ -10,6 +10,9 @@ workspaces and accounts, and the toolbar for navigation and service controls.
 Use "workspace" in user-facing text. Each service account keeps a separate
 session, even when two accounts use the same website.
 
+The welcome screen offers Open Link before service setup. An isolated browser
+window shows the current address and an Open in Browser menu.
+
 The incoming link chooser shows the link, account labels, and workspace names.
 Number accounts that share a name in one workspace, and preselect none.
 

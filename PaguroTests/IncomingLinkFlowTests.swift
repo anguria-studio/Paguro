@@ -177,7 +177,7 @@ final class IncomingLinkFlowTests: XCTestCase {
 
         XCTAssertEqual(routing.openedServiceIDs, [account.id])
         XCTAssertEqual(routing.openedServiceURLs.map(\.absoluteString), [deepLink.absoluteString])
-        XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
+        XCTAssertTrue(routing.isolatedWindowURLs.isEmpty)
         XCTAssertNil(routing.flow.presentation)
     }
 
@@ -193,7 +193,7 @@ final class IncomingLinkFlowTests: XCTestCase {
         XCTAssertFalse(routing.flow.submit("file:///private", presentationID: entry.id))
         XCTAssertFalse(routing.flow.submit("https://name:secret@chat.example", presentationID: entry.id))
         XCTAssertTrue(routing.openedServiceIDs.isEmpty)
-        XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
+        XCTAssertTrue(routing.isolatedWindowURLs.isEmpty)
 
         let address = "https://chat.example/thread?item=17#reply"
         XCTAssertTrue(routing.flow.submit(address, presentationID: entry.id))
@@ -206,22 +206,19 @@ final class IncomingLinkFlowTests: XCTestCase {
         XCTAssertEqual(routing.openedServiceURLs.map(\.absoluteString), [address])
     }
 
-    func testUnmatchedLinkRequiresAnExplicitBrowserChoice() throws {
+    func testUnmatchedDeliveryAndFirstRunEntryOpenDirectlyInPaguro() throws {
         let routing = RoutingFixture()
         let url = try XCTUnwrap(URL(string: "https://chat.example/thread?a=b#reply"))
         routing.flow.start()
-
         routing.flow.receive([url])
-        XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
-        let cancelled = try XCTUnwrap(routing.flow.presentation)
-        routing.flow.cancel(presentationID: cancelled.id)
-        routing.flow.confirm(nil, presentationID: cancelled.id, displayedChoices: [])
-        XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
+        XCTAssertNil(routing.flow.presentation)
+        XCTAssertEqual(routing.isolatedWindowURLs, [url])
 
-        routing.flow.receive([url])
-        let review = try XCTUnwrap(routing.flow.presentation)
-        routing.flow.confirm(nil, presentationID: review.id, displayedChoices: [])
-        XCTAssertEqual(routing.openedBrowserURLs, [url])
+        routing.flow.beginEntry()
+        let entry = try XCTUnwrap(routing.flow.presentation)
+        XCTAssertTrue(routing.flow.submit(url.absoluteString, presentationID: entry.id))
+        XCTAssertNil(routing.flow.presentation)
+        XCTAssertEqual(routing.isolatedWindowURLs, [url, url])
         XCTAssertTrue(routing.openedServiceIDs.isEmpty)
     }
 
@@ -273,26 +270,28 @@ final class IncomingLinkFlowTests: XCTestCase {
     func testLockClearsTheReviewAndRejectsItsOldConfirmation() throws {
         let routing = RoutingFixture()
         let url = try XCTUnwrap(URL(string: "https://chat.example/thread/12"))
+        routing.choices = [makeChoice("Work"), makeChoice("Personal")]
         routing.flow.start()
         routing.flow.receive([url])
         let old = try XCTUnwrap(routing.flow.presentation)
 
         routing.flow.setLocked(true)
         XCTAssertNil(routing.flow.presentation)
-        routing.flow.confirm(nil, presentationID: old.id, displayedChoices: [])
-        XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
+        routing.flow.confirm(routing.choices[0].id, presentationID: old.id, displayedChoices: routing.choices)
+        XCTAssertTrue(routing.openedServiceURLs.isEmpty)
 
         routing.flow.setLocked(false)
         let resumed = try XCTUnwrap(routing.flow.presentation)
         XCTAssertNotEqual(resumed.id, old.id)
-        routing.flow.confirm(nil, presentationID: resumed.id, displayedChoices: [])
-        XCTAssertEqual(routing.openedBrowserURLs, [url])
+        routing.flow.confirm(routing.choices[0].id, presentationID: resumed.id, displayedChoices: routing.choices)
+        XCTAssertEqual(routing.openedServiceURLs, [url])
     }
 
     func testSecondRequestWaitsForTheFirstReviewToClose() throws {
         let routing = RoutingFixture()
         let first = try XCTUnwrap(URL(string: "https://chat.example/thread/1"))
         let second = try XCTUnwrap(URL(string: "https://chat.example/thread/2"))
+        routing.choices = [makeChoice("Work"), makeChoice("Personal")]
         routing.flow.start()
         routing.flow.receive([first])
         let firstReview = try XCTUnwrap(routing.flow.presentation)
@@ -308,8 +307,8 @@ final class IncomingLinkFlowTests: XCTestCase {
         routing.flow.resume()
         let secondReview = try XCTUnwrap(routing.flow.presentation)
         routing.flow.cancel(presentationID: firstReview.id)
-        routing.flow.confirm(nil, presentationID: secondReview.id, displayedChoices: [])
-        XCTAssertEqual(routing.openedBrowserURLs, [second])
+        routing.flow.confirm(routing.choices[0].id, presentationID: secondReview.id, displayedChoices: routing.choices)
+        XCTAssertEqual(routing.openedServiceURLs, [second])
     }
 
     func testQuitStopsPendingAndFutureRequests() throws {
@@ -329,7 +328,7 @@ final class IncomingLinkFlowTests: XCTestCase {
         XCTAssertNil(routing.flow.presentation)
         XCTAssertFalse(routing.flow.showsRefusal)
         XCTAssertTrue(routing.openedServiceIDs.isEmpty)
-        XCTAssertTrue(routing.openedBrowserURLs.isEmpty)
+        XCTAssertTrue(routing.isolatedWindowURLs.isEmpty)
     }
 
     func testWorkspaceChoiceLabelsKeepSeparateAccountsAndDeduplicateMembership() throws {
@@ -429,9 +428,16 @@ final class IncomingLinkFlowTests: XCTestCase {
             state.webViewPool.shutdown()
         }
 
-        InAppBrowserWindow.open(address)
-        InAppBrowserWindow.open(address)
-        XCTAssertEqual(visibleBrowsers().count, 2)
+        let main = AvailableLinkWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+        state.incomingLinkWindowDidBecomeAvailable(main)
+        state.incomingLinks.start()
+        state.incomingLinks.receive([address])
+        state.incomingLinks.receive([address])
+        let stores = visibleBrowsers().compactMap { ($0.contentView as? WKWebView)?.configuration.websiteDataStore }
+        XCTAssertEqual(stores.count, 2)
+        XCTAssertTrue(stores.allSatisfy { !$0.isPersistent })
+        XCTAssertEqual(Set(stores.map(ObjectIdentifier.init)).count, 2)
+        withExtendedLifetime(main) {}
         state.lock()
         XCTAssertTrue(visibleBrowsers().isEmpty)
         InAppBrowserWindow.open(address)
@@ -530,7 +536,7 @@ final class IncomingLinkFlowTests: XCTestCase {
         var windowRequests = 0
         var openedServiceIDs: [UUID] = []
         var openedServiceURLs: [URL] = []
-        var openedBrowserURLs: [URL] = []
+        var isolatedWindowURLs: [URL] = []
         var callProbe: @MainActor (UUID) async -> Bool = { _ in false }
         var accountsInCall: Set<UUID> = []
 
@@ -544,7 +550,7 @@ final class IncomingLinkFlowTests: XCTestCase {
                 self.openedServiceIDs.append(id)
                 self.openedServiceURLs.append(url)
             },
-            openOutsideService: { [unowned self] in self.openedBrowserURLs.append($0) }
+            openInPaguroWindow: { [unowned self] in self.isolatedWindowURLs.append($0) }
         )
     }
 }
