@@ -92,6 +92,7 @@ website feature.
 
 | Shortcut | Action |
 | --- | --- |
+| ⌘O | Open a web link in a configured account |
 | ⌘K | Switch services |
 | ⌃Tab | Move between services |
 | ⌘F | Search the current page |

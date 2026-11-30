@@ -10,6 +10,11 @@ workspaces and accounts, and the toolbar for navigation and service controls.
 Use "workspace" in user-facing text. Each service account keeps a separate
 session, even when two accounts use the same website.
 
+An incoming link can match accounts in different workspaces. The account
+chooser shows the link, account labels, and workspace names. For accounts with
+the same name in one workspace, show their order in that workspace. Leave the
+choice empty until the user selects an account. Keep these details behind the app lock.
+
 The expanded sidebar footer places an icon-only Settings gear beside Add
 service. Both use small native bordered buttons and disappear when the sidebar
 collapses. Keep Settings out of the service header.

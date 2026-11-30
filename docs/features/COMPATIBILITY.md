@@ -130,6 +130,19 @@ You do not have to select **Read marker** after the new launch.
 The diagnostic report contains the fixture account label and a marker-present flag.
 It does not contain the marker value.
 
+## Test Open in Paguro from Mail
+
+1. Add both fixture accounts from the previous test. Quit Paguro.
+2. In a test message, select a single hyperlink labeled **View conversation**.
+   Use `https://localhost:8443/?source=mail#reply` as its address.
+3. Choose Mail > Services > Open in Paguro. Check that Paguro opens its window
+   and shows both fixture accounts. Choose one and check its marker and full URL.
+4. Repeat after closing the main window. With app lock on, check that the
+   account names and destination appear only after unlock.
+5. If the host provides only the label, use Mail's Copy Link command and
+   paste the address in Paguro with `Command-O`. Record the source app and
+   macOS version when reporting differences.
+
 ## Read the diagnostic trace
 
 A macOS banner is only the final presentation step.

@@ -153,6 +153,7 @@ struct ContentView: View {
                 glassStyle: appState.liquidGlassStyle
             )
         )
+        .background(IncomingLinkWindowObserver(appState: appState))
         .containerBackground(.clear, for: .window)
         .onAppear {
             collapsedToggleChromeVisible = sidebarCollapsed
@@ -238,6 +239,15 @@ struct ContentView: View {
         }) {
             StoreRecoveryView()
         }
+        .sheet(item: incomingLinkPresentation, onDismiss: {
+            appState.incomingLinks.resume()
+        }) { presentation in
+            IncomingLinkSheet(presentationID: presentation.id)
+        }
+        .onChange(of: appState.hasBlockingMainWindowPresentation) { _, isBlocking in
+            guard !isBlocking else { return }
+            appState.incomingLinks.resume()
+        }
         .alert(
             appState.mediaPermissions.pendingRequest?.title ?? "",
             isPresented: Binding(
@@ -280,6 +290,18 @@ struct ContentView: View {
                 .transition(.identity)
             }
         }
+    }
+
+    private var incomingLinkPresentation: Binding<IncomingLinkPresentation?> {
+        let requestID = appState.incomingLinks.presentation?.id
+        return Binding(
+            get: { appState.incomingLinks.presentation },
+            set: { value in
+                if value == nil, let requestID {
+                    appState.incomingLinks.cancel(presentationID: requestID)
+                }
+            }
+        )
     }
 
     // MARK: - Floating notices

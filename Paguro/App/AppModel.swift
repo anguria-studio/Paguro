@@ -267,6 +267,9 @@ final class AppModel {
         delegate.flushBeforeTerminate = { [weak self] in
             await self?.shutdown()
         }
+        delegate.willBeginTermination = { [weak self] in
+            self?.appState.incomingLinks.stop()
+        }
     }
 
     func setPresenceMode(_ mode: AppPresenceMode) {

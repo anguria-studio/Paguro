@@ -29,6 +29,10 @@ struct PaguroApp: App {
         )
         #endif
         appModel.connect(to: appDelegate)
+        appDelegate.incomingLinkServicesProvider = IncomingLinkServicesProvider {
+            [weak appState = appModel.appState] url in
+            appState?.receiveIncomingLink(url)
+        }
     }
 
     var body: some Scene {
@@ -72,6 +76,12 @@ struct PaguroApp: App {
                     appState.showAddSpace = true
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+
+                Button("Open Link…") {
+                    appState.beginOpeningLink()
+                }
+                .keyboardShortcut("o", modifiers: .command)
+                .disabled(appState.isLocked)
 
                 Button("Quick Switcher") {
                     appState.showQuickSwitcher.toggle()

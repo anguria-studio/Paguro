@@ -12,6 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Stops accepting new work before asynchronous quit cleanup starts.
+    var willBeginTermination: (@MainActor () -> Void)?
+
     /// AppKit waits for this hook before it completes a requested quit.
     var flushBeforeTerminate: (@MainActor () async -> Void)?
 
@@ -46,13 +49,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Only SwiftUI can create the window of the `Window(id: "main")` scene, so
     /// the view layer fills this hook and AppKit calls it when no such window
     /// exists any more.
-    var openMainWindow: (@MainActor () -> Void)?
+    var openMainWindow: (@MainActor () -> Void)? {
+        didSet { showPendingMainWindow() }
+    }
+
+    var incomingLinkServicesProvider: IncomingLinkServicesProvider? {
+        didSet { registerIncomingLinkServicesProvider() }
+    }
 
     private var isSettlingLoginLaunch = false
     private var isTerminating = false
     private var hasFinishedLaunching = false
     private var hasActivatedSinceLaunch = false
     private var hasSettledLaunchActivation = false
+    private var hasConfiguredLaunchWindows = false
+    private var isMainWindowRequested = false
     private var launchState = ApplicationActivationState.regular
     /// A regular activation policy only makes Paguro eligible for Command-Tab.
     /// It does not make the initial SwiftUI window key. Keep this request until
@@ -85,12 +96,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hasFinishedLaunching = true
         startAfterLaunch?()
         observeWindows()
+        configureLaunchWindows()
+        hasConfiguredLaunchWindows = true
+        showPendingMainWindow()
+        registerIncomingLinkServicesProvider()
+    }
 
+    private func registerIncomingLinkServicesProvider() {
+        guard hasConfiguredLaunchWindows, !isTerminating else { return }
+        NSApp.servicesProvider = incomingLinkServicesProvider
+    }
+
+    private func configureLaunchWindows() {
         let launchState = ApplicationLifecyclePolicy.activationAtLaunch(
             launchedAsLoginItem: Self.launchedAsLoginItem,
             keepsDockIconVisible: alwaysShowDockIcon
         )
         self.launchState = launchState
+        isSettlingLoginLaunch = launchState == .accessory
         Self.apply(launchState)
 
         guard launchState == .accessory else {
@@ -101,12 +124,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             return
         }
-        isSettlingLoginLaunch = true
         closeMainWindows()
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.closeMainWindows()
             self.isSettlingLoginLaunch = false
+            self.showPendingMainWindow()
         }
     }
 
@@ -180,6 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// cleared as soon as the main window is available.
     func applicationDidUpdate(_ notification: Notification) {
         activateInitialWindowIfAvailable()
+        showPendingMainWindow()
         settleLaunchActivationIfReady()
     }
 
@@ -206,9 +230,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// wait for asynchronous cleanup.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !isTerminating else { return .terminateLater }
+        isTerminating = true
+        willBeginTermination?()
+        if let incomingLinkServicesProvider,
+           sender.servicesProvider as AnyObject? === incomingLinkServicesProvider {
+            sender.servicesProvider = nil
+        }
         guard let flushBeforeTerminate else { return .terminateNow }
 
-        isTerminating = true
         Task { @MainActor in
             await flushBeforeTerminate()
             sender.reply(toApplicationShouldTerminate: true)
@@ -278,10 +307,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A closed main window leaves AppKit with no window to order forward, so
     /// the request goes to SwiftUI, which builds the window scene again.
     func bringMainWindowForward() {
+        guard !isTerminating else { return }
+        isMainWindowRequested = true
+        showPendingMainWindow()
+    }
+
+    private func showPendingMainWindow() {
+        guard isMainWindowRequested, hasConfiguredLaunchWindows,
+              !isSettlingLoginLaunch, !isTerminating
+        else { return }
+
+        isMainWindowRequested = false
+
         Self.prepareToShowWindow()
         guard let window = mainWindow else {
-            openMainWindow?()
+            if let openMainWindow {
+                openMainWindow()
+            } else {
+                // A Services launch can start the process before any SwiftUI scene
+                // exists. A normal reopen lets SwiftUI create the first window.
+                NSWorkspace.shared.openApplication(
+                    at: Bundle.main.bundleURL,
+                    configuration: NSWorkspace.OpenConfiguration()
+                )
+            }
             return
+        }
+        if window.isMiniaturized {
+            window.deminiaturize(nil)
         }
         window.makeKeyAndOrderFront(nil)
     }
@@ -318,7 +371,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func windowWillClose(_ notification: Notification) {
-        guard let closingWindow = notification.object as? NSWindow,
+        guard !isSettlingLoginLaunch,
+              let closingWindow = notification.object as? NSWindow,
               Self.carriesMainWindowLifecycle(closingWindow) else { return }
 
         DispatchQueue.main.async { [weak self] in

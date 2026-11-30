@@ -326,6 +326,30 @@ keeps the ring, and stopping does not clear an existing failure mark.
 The header Reload action and Command-R share one retry path. If WebKit has no
 committed page to reload, retry the service home URL in the same account view.
 
+## Open a link from another app
+
+Choose File > Open Link (`Command-O`) and paste a web address. You can also
+select a link or its address in another Mac app and choose Services > Open in
+Paguro. The source app controls which selections appear in its Services menu.
+If the action is missing, copy the link and use `Command-O` in Paguro.
+You can assign a keyboard shortcut to the service in System Settings >
+Keyboard > Keyboard Shortcuts > Services.
+
+Paguro accepts one HTTP or HTTPS address. A single matching account opens the
+full link in its own web view, including after hibernation. If several accounts
+match, choose one. An account shared by two workspaces appears once. If no
+account matches, you can open the link in your default browser or cancel.
+Unlock Paguro before it shows account choices or opens the link.
+
+Match HTTP and HTTPS links by scheme, host, and effective port. For a Slack
+workspace permalink, prefer a configured home that identifies that workspace.
+The standard Slack catalog home can receive a workspace permalink when no
+configured home identifies the workspace. Never pick the current workspace
+to break a tie for an incoming link.
+
+An ordinary click in Mail still follows the Mac's link settings. The Open
+outside links in Paguro preference applies to links clicked inside Paguro.
+
 ## Popups
 
 A service can request a new window.
