@@ -6,9 +6,8 @@ import XCTest
 @MainActor
 final class DataStoreManagerTests: XCTestCase {
     func testManagerUsesAndCachesTheAccountIdentifier() async throws {
-        let identifier = UUID()
+        let identifier = fixtureStoreIdentifier()
         exerciseManagerCache(identifier: identifier)
-        try await WKWebsiteDataStore.remove(forIdentifier: identifier)
     }
 
     private func exerciseManagerCache(identifier: UUID) {
@@ -28,35 +27,29 @@ final class DataStoreManagerTests: XCTestCase {
     }
 
     func testSameOriginAccountsStaySeparateAfterManagerRecreation() async throws {
-        let accountAIdentifier = UUID()
-        let accountBIdentifier = UUID()
+        try await exerciseAccountIsolation(
+            accountAIdentifier: fixtureStoreIdentifier(),
+            accountBIdentifier: fixtureStoreIdentifier()
+        )
+    }
 
-        let exerciseResult: Result<Void, Error>
-        do {
-            try await exerciseAccountIsolation(
-                accountAIdentifier: accountAIdentifier,
-                accountBIdentifier: accountBIdentifier
-            )
-            exerciseResult = .success(())
-        } catch {
-            exerciseResult = .failure(error)
+    private func fixtureStoreIdentifier() -> UUID {
+        let identifier = UUID()
+        addTeardownBlock { @MainActor in
+            let deadline = ContinuousClock.now + .seconds(5)
+            while true {
+                do {
+                    try await WKWebsiteDataStore.remove(forIdentifier: identifier)
+                    return
+                } catch {
+                    // An unused store may have no files. A cookie store may still be closing.
+                    guard await WKWebsiteDataStore.allDataStoreIdentifiers.contains(identifier) else { return }
+                    guard ContinuousClock.now < deadline else { throw error }
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+            }
         }
-
-        var cleanupError: Error?
-        do {
-            try await WKWebsiteDataStore.remove(forIdentifier: accountAIdentifier)
-        } catch {
-            cleanupError = error
-        }
-        do {
-            try await WKWebsiteDataStore.remove(forIdentifier: accountBIdentifier)
-        } catch {
-            cleanupError = cleanupError ?? error
-        }
-        try exerciseResult.get()
-        if let cleanupError {
-            throw cleanupError
-        }
+        return identifier
     }
 
     private func exerciseAccountIsolation(
