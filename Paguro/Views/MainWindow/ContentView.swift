@@ -6,6 +6,7 @@ struct ContentView: View {
     /// How long the passkey card stays on screen. It matches the capacity
     /// notice, which `HibernationScheduler` removes on the same schedule.
     private static let passkeyNoticeSeconds = 12
+    private static let linkRefusedNoticeSeconds = 12
 
     @Environment(AppState.self) private var appState
     @Environment(AppModel.self) private var appModel
@@ -153,6 +154,7 @@ struct ContentView: View {
                 glassStyle: appState.liquidGlassStyle
             )
         )
+        .background(IncomingLinkWindowObserver(appState: appState))
         .containerBackground(.clear, for: .window)
         .onAppear {
             collapsedToggleChromeVisible = sidebarCollapsed
@@ -238,6 +240,15 @@ struct ContentView: View {
         }) {
             StoreRecoveryView()
         }
+        .sheet(item: incomingLinkPresentation, onDismiss: {
+            appState.incomingLinks.resume()
+        }) { presentation in
+            IncomingLinkSheet(presentationID: presentation.id)
+        }
+        .onChange(of: appState.hasBlockingMainWindowPresentation) { _, isBlocking in
+            guard !isBlocking else { return }
+            appState.incomingLinks.resume()
+        }
         .alert(
             appState.mediaPermissions.pendingRequest?.title ?? "",
             isPresented: Binding(
@@ -280,6 +291,18 @@ struct ContentView: View {
                 .transition(.identity)
             }
         }
+    }
+
+    private var incomingLinkPresentation: Binding<IncomingLinkPresentation?> {
+        let requestID = appState.incomingLinks.presentation?.id
+        return Binding(
+            get: { appState.incomingLinks.presentation },
+            set: { value in
+                if value == nil, let requestID {
+                    appState.incomingLinks.cancel(presentationID: requestID)
+                }
+            }
+        )
     }
 
     // MARK: - Floating notices
@@ -427,6 +450,20 @@ struct ContentView: View {
                     systemImage: "mic.slash.fill",
                     title: feedback,
                     dismiss: { appState.mediaPermissions.clearMicrophoneActionFeedback() }
+                )
+            )
+        }
+
+        if appState.incomingLinks.showsRefusal {
+            notices.append(
+                FloatingNotice(
+                    id: .linkRefused,
+                    systemImage: "link",
+                    severity: .warning,
+                    title: "Paguro can't open this link",
+                    message: "Choose one HTTP or HTTPS link of up to 4,096 bytes, without a user name or password.",
+                    dismissal: .transient(seconds: Self.linkRefusedNoticeSeconds),
+                    dismiss: { appState.incomingLinks.dismissRefusal() }
                 )
             )
         }

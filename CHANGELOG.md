@@ -4,6 +4,9 @@ Changes that affect Paguro users appear here, with the newest release first.
 
 ## [Unreleased]
 
+- Choose Open With > Paguro to open a web link in its matching account. Other
+  links open in a separate, private Paguro window. Open Link is available on
+  the welcome screen and in the File menu.
 - Fix low icon rail magnification settings. Each one-percent slider step now
   produces a small size change, and small settings persist after a restart.
 - Show a hover background behind collapsed sidebar icons when magnification

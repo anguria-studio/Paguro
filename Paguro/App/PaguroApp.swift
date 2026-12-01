@@ -73,6 +73,12 @@ struct PaguroApp: App {
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
 
+                Button("Open Link…") {
+                    appState.beginOpeningLink()
+                }
+                .keyboardShortcut("o", modifiers: .command)
+                .disabled(appState.isLocked)
+
                 Button("Quick Switcher") {
                     appState.showQuickSwitcher.toggle()
                 }

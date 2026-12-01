@@ -47,6 +47,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: studio.anguria.paguro
         PRODUCT_NAME: Paguro
+        # Development builds need their own entry in the Services menu.
+        PAGURO_SERVICE_TITLE: Open in Paguro
         MARKETING_VERSION: "1.1.3"
         CURRENT_PROJECT_VERSION: "22"
         SWIFT_VERSION: "6.0"
@@ -66,8 +68,10 @@ targets:
       configs:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: $(PAGURO_DEBUG_BUNDLE_IDENTIFIER)
+          PAGURO_SERVICE_TITLE: Open in Paguro Debug
         Compatibility:
           PRODUCT_BUNDLE_IDENTIFIER: studio.anguria.paguro.compatibility
+          PAGURO_SERVICE_TITLE: Open in Paguro Compatibility
     scheme:
       testTargets:
         - PaguroTests

@@ -85,6 +85,47 @@ final class WorkspaceStore {
             ?? matches.first
     }
 
+    func incomingLinkChoices(for url: URL) -> [IncomingLinkChoice] {
+        Self.incomingLinkChoices(for: url, services: allServices())
+    }
+
+    static func incomingLinkChoices(for url: URL, services: [ServiceInstance]) -> [IncomingLinkChoice] {
+        let candidates = services.filter { service in
+            service.modelContext != nil && !service.isDeleted
+                && service.spaceLinks.contains { $0.liveSpace?.isDeleted == false }
+        }
+        let matchingIDs = Set(IncomingLinkPolicy.matchingAccountIDs(
+            for: url,
+            accounts: candidates.map { IncomingLinkAccount(id: $0.id, homeAddress: $0.url) }
+        ))
+        return candidates.filter { matchingIDs.contains($0.id) }.map { service in
+            let workspaceNames = service.spaceLinks.compactMap { incomingWorkspaceLabel(for: $0) }
+                .sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            return IncomingLinkChoice(id: service.id, label: service.label, workspaceNames: workspaceNames)
+        }.sorted {
+            let fields = [$0.label, $0.workspaceNames.joined(separator: ", "), $0.id.uuidString]
+            let otherFields = [$1.label, $1.workspaceNames.joined(separator: ", "), $1.id.uuidString]
+            return fields.lexicographicallyPrecedes(otherFields) {
+                $0.localizedStandardCompare($1) == .orderedAscending
+            }
+        }
+    }
+
+    private static func incomingWorkspaceLabel(for link: SpaceServiceLink) -> String? {
+        guard let (space, service) = link.liveEnds, !space.isDeleted else { return nil }
+        let name = space.displayNameWithEmoji
+        let sameName = space.serviceLinks.filter {
+            $0.liveService?.label == service.label && !$0.isDeleted
+        }
+        guard sameName.count > 1 else { return name }
+        // Use the sidebar order when two accounts have the same name in this workspace.
+        let ordered = sameName.sorted {
+            ($0.sortOrder, $0.id.uuidString) < ($1.sortOrder, $1.id.uuidString)
+        }
+        guard let index = ordered.firstIndex(where: { $0.id == link.id }) else { return name }
+        return "\(name) (\(index + 1) of \(ordered.count))"
+    }
+
     func servicesForSpace(_ spaceID: UUID) -> [ServiceInstance] {
         do {
             return try liveLinks()

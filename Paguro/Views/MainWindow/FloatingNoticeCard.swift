@@ -19,6 +19,8 @@ struct FloatingNotice: Identifiable {
         case offline
         /// Paguro muted the microphones that were capturing.
         case microphoneFeedback
+        /// Another app sent a link that Paguro cannot open.
+        case linkRefused
     }
 
     /// When the notice leaves the screen.

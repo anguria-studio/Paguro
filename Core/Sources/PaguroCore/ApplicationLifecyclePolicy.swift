@@ -54,6 +54,16 @@ public enum ApplicationLifecyclePolicy {
         .regular
     }
 
+    /// A request that arrives during launch waits until the launch windows are
+    /// settled. A login launch would close the window again.
+    public static func canShowRequestedMainWindow(
+        hasConfiguredLaunchWindows: Bool,
+        isSettlingLoginLaunch: Bool,
+        isTerminating: Bool
+    ) -> Bool {
+        hasConfiguredLaunchWindows && !isSettlingLoginLaunch && !isTerminating
+    }
+
     /// Asks only for what the launch state still lacks.
     ///
     /// The system activates a regular application at launch and AppKit makes

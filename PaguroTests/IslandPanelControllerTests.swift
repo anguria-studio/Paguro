@@ -254,9 +254,7 @@ final class IslandPanelControllerTests: XCTestCase {
         controller.setLocked(true)
         controller.showCollapsed()
         controller.setLocked(false)
-        for _ in 0..<20 where !controller.canPresentIsland {
-            await Task.yield()
-        }
+        await waitForIsland("screen geometry") { controller.canPresentIsland }
 
         XCTAssertTrue(controller.canPresentIsland)
         XCTAssertTrue(renderer.shows.isEmpty)
@@ -319,11 +317,7 @@ final class IslandPanelControllerTests: XCTestCase {
         )
 
         controller.showCollapsed()
-        // The geometry snapshot resolves and renders on the main actor, so the
-        // island has every chance to reach the renderer here.
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await waitForIsland("screen geometry") { controller.canPresentIsland }
 
         XCTAssertEqual(controller.state.phase, .collapsed)
         XCTAssertTrue(renderer.shows.isEmpty)
@@ -343,9 +337,7 @@ final class IslandPanelControllerTests: XCTestCase {
         let event = try makeEvent(number: 1)
 
         controller.present(panelContent(for: event))
-        for _ in 0..<20 {
-            await Task.yield()
-        }
+        await waitForIsland("screen geometry") { controller.canPresentIsland }
         XCTAssertTrue(renderer.shows.isEmpty)
 
         controller.launchActivationDidSettle()
@@ -743,10 +735,11 @@ final class IslandPanelControllerTests: XCTestCase {
 
         controller.present(panelContent(for: try makeEvent(number: 1)))
         await waitForShow(in: renderer)
-        renderer.shows.last?.actions.hoverChanged?(true)
-        renderer.shows.last?.actions.pin?()
-        renderer.shows.last?.actions.hoverChanged?(false)
-        renderer.shows.last?.actions.hoverChanged?(true)
+        try XCTUnwrap(renderer.shows.last?.actions.hoverChanged)(true)
+        try XCTUnwrap(renderer.shows.last?.actions.pin)()
+        try XCTUnwrap(renderer.shows.last?.actions.hoverChanged)(false)
+        XCTAssertEqual(scheduler.pendingDelays, [.milliseconds(180)])
+        try XCTUnwrap(renderer.shows.last?.actions.hoverChanged)(true)
 
         XCTAssertEqual(controller.state.phase, .expanded)
         XCTAssertTrue(scheduler.pendingDelays.isEmpty)
@@ -1122,7 +1115,7 @@ final class IslandPanelControllerTests: XCTestCase {
             .snapshot
         let hideCount = renderer.hideCount
         monitor.sendChange()
-        await waitForHide(after: hideCount, in: renderer)
+        await waitForIsland("the panel to hide") { renderer.hideCount > hideCount }
 
         XCTAssertFalse(controller.canPresentIsland)
 
@@ -1130,7 +1123,9 @@ final class IslandPanelControllerTests: XCTestCase {
             .scenario
             .snapshot
         monitor.sendChange()
-        await waitForPlacement(on: "notched-16-inch", in: renderer)
+        await waitForIsland("placement on the new screen") {
+            renderer.shows.last?.placement.screenIdentifier == "notched-16-inch"
+        }
 
         XCTAssertTrue(controller.canPresentIsland)
         XCTAssertEqual(renderer.shows.last?.placement.screenIdentifier, "notched-16-inch")
@@ -1250,29 +1245,28 @@ final class IslandPanelControllerTests: XCTestCase {
     }
 
     private func waitForShow(
-        in renderer: RecordingIslandPanelRenderer
+        in renderer: RecordingIslandPanelRenderer,
+        file: StaticString = #filePath,
+        line: UInt = #line
     ) async {
-        for _ in 0..<20 where renderer.shows.isEmpty {
-            await Task.yield()
+        await waitForIsland("the first panel render", file: file, line: line) {
+            !renderer.shows.isEmpty
         }
     }
 
-    private func waitForPlacement(
-        on screenIdentifier: String,
-        in renderer: RecordingIslandPanelRenderer
+    private func waitForIsland(
+        _ expected: String,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        until isReady: () -> Bool
     ) async {
-        for _ in 0..<20
-        where renderer.shows.last?.placement.screenIdentifier != screenIdentifier {
-            await Task.yield()
-        }
-    }
-
-    private func waitForHide(
-        after previousCount: Int,
-        in renderer: RecordingIslandPanelRenderer
-    ) async {
-        for _ in 0..<20 where renderer.hideCount == previousCount {
-            await Task.yield()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        while !isReady() {
+            guard ContinuousClock.now < deadline else {
+                XCTFail("Timed out waiting for \(expected).", file: file, line: line)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(5))
         }
     }
 }

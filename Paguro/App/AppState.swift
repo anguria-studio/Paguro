@@ -124,6 +124,32 @@ final class AppState {
 
     @ObservationIgnored private var hasStarted = false
     @ObservationIgnored private var hasShutDown = false
+    @ObservationIgnored private weak var incomingLinkWindow: NSWindow?
+
+    @ObservationIgnored private(set) lazy var incomingLinks = IncomingLinkFlow(
+        bringWindowForward: { [weak self] in self?.bringMainWindowForward() },
+        canPresent: { [weak self] ownsSheet in self?.canPresentIncomingLink(ownsSheet: ownsSheet) == true },
+        choicesForURL: { [weak self] url in self?.workspaceStore.incomingLinkChoices(for: url) ?? [] },
+        isCapturing: { [weak self] id in self?.webViewPool.isCapturingMedia(id) == true },
+        hasActiveCall: { [weak self] id in await self?.webViewPool.hasActiveCall(for: id) == true },
+        openInService: { [weak self] id, url in
+            guard let self, let service = self.fetchService(id: id) else { return }
+            self.switchToService(service, navigateTo: url, keepCurrentWorkspace: true)
+        },
+        openInPaguroWindow: { InAppBrowserWindow.open($0) }
+    )
+
+    var hasBlockingMainWindowPresentation: Bool {
+        showAddSpace || showQuickSwitcher || storeRecovery.isShowingPicker
+            || mediaPermissions.pendingRequest != nil || mediaPermissions.presencePrompt != nil
+    }
+
+    private func canPresentIncomingLink(ownsSheet: Bool) -> Bool {
+        guard let window = incomingLinkWindow, window.isVisible, !window.isMiniaturized else { return false }
+        guard !hasBlockingMainWindowPresentation, ownsSheet || window.attachedSheet == nil else { return false }
+        guard let modalWindow = NSApp?.modalWindow else { return true }
+        return ownsSheet && window.attachedSheet === modalWindow
+    }
 
     /// App lock (Touch ID / password), loaded from `PreferencesStore`. `isLocked`
     /// drives an opaque cover over the window content in ContentView.
@@ -133,8 +159,10 @@ final class AppState {
     @ObservationIgnored var onLockChanged: (@MainActor (Bool) -> Void)?
     var isLocked = false {
         didSet {
+            InAppBrowserWindow.setLocked(isLocked)
             notificationManager.setAppLocked(isLocked)
             onLockChanged?(isLocked)
+            incomingLinks.setLocked(isLocked)
         }
     }
 
@@ -162,32 +190,10 @@ final class AppState {
         transientBadgeFetcher: TransientBadgeFetcher,
         contentBlocker: ContentBlockerManager,
         webViewPool: WebViewPool,
-        networkMonitor: NetworkMonitor
+        networkMonitor: NetworkMonitor,
+        preparedStore: StoreLoader.PreparedStore? = nil
     ) {
-        // The current shipping shape, pinned as an explicit `VersionedSchema`.
-        // `StoreLoader` opens it through `PaguroMigrationPlan`, so an older
-        // store migrates through named, tested stages instead of inference. See
-        // `Paguro/Models/Schema/PaguroSchema.swift`.
-        let schema = Schema(versionedSchema: PaguroSchemaVCurrent.self)
-        // Neither build may use SwiftData's implicit default path. It is
-        // `Application Support/default.store` with no bundle id in it, so every
-        // non-sandboxed SwiftData app that takes the default opens the same
-        // file and migrates it to its own model, dropping the other's tables.
-        // Debug builds have sat in their own directory for a while, so a copy
-        // run from Xcode never opens the installed release app's data; the
-        // release build now moves into one too, for the collision `StoreRelocation`
-        // documents. The debug *bundle id* (project.yml) already separates
-        // WebKit, Preferences and notifications.
-        // The benchmark flag changes only the store path, so an optimized build
-        // can use the configured development accounts without copying sessions.
-        #if DEBUG || PAGURO_BENCHMARK_USE_DEBUG_STORE
-        let debugDir = URL.applicationSupportDirectory.appending(path: "Paguro-debug")
-        try? FileManager.default.createDirectory(at: debugDir, withIntermediateDirectories: true)
-        let config = ModelConfiguration(schema: schema, url: debugDir.appending(path: "default.store"))
-        #else
-        let config = ModelConfiguration(schema: schema, url: StoreRelocation.resolveStoreURL())
-        #endif
-        let preparedStore = StoreLoader.prepare(schema: schema, config: config)
+        let preparedStore = preparedStore ?? Self.prepareDefaultStore()
         let loadedContainer = preparedStore.container
         self.modelContainer = loadedContainer
         self.shellDefaults = preparedStore.defaults
@@ -262,6 +268,33 @@ final class AppState {
         loadAppPreferences()
     }
 
+    private static func prepareDefaultStore() -> StoreLoader.PreparedStore {
+        // The current shipping shape, pinned as an explicit `VersionedSchema`.
+        // `StoreLoader` opens it through `PaguroMigrationPlan`, so an older
+        // store migrates through named, tested stages instead of inference. See
+        // `Paguro/Models/Schema/PaguroSchema.swift`.
+        let schema = Schema(versionedSchema: PaguroSchemaVCurrent.self)
+        // Neither build may use SwiftData's implicit default path. It is
+        // `Application Support/default.store` with no bundle id in it, so every
+        // non-sandboxed SwiftData app that takes the default opens the same
+        // file and migrates it to its own model, dropping the other's tables.
+        // Debug builds have sat in their own directory for a while, so a copy
+        // run from Xcode never opens the installed release app's data; the
+        // release build now moves into one too, for the collision `StoreRelocation`
+        // documents. The debug *bundle id* (project.yml) already separates
+        // WebKit, Preferences and notifications.
+        // The benchmark flag changes only the store path, so an optimized build
+        // can use the configured development accounts without copying sessions.
+        #if DEBUG || PAGURO_BENCHMARK_USE_DEBUG_STORE
+        let debugDir = URL.applicationSupportDirectory.appending(path: "Paguro-debug")
+        try? FileManager.default.createDirectory(at: debugDir, withIntermediateDirectories: true)
+        let config = ModelConfiguration(schema: schema, url: debugDir.appending(path: "default.store"))
+        #else
+        let config = ModelConfiguration(schema: schema, url: StoreRelocation.resolveStoreURL())
+        #endif
+        return StoreLoader.prepare(schema: schema, config: config)
+    }
+
     /// Connects process-lifetime work after AppKit finishes launching.
     /// Repeated calls and calls after shutdown are no-ops.
     func start() {
@@ -322,6 +355,8 @@ final class AppState {
         // that produces a recovery offer.
         storeRecovery.evaluateOffer()
         storeRecovery.recordContent()
+        incomingLinks.setLocked(isLocked)
+        incomingLinks.start()
     }
 
     /// Stops process-lifetime work and saves the final selection before AppKit
@@ -329,6 +364,7 @@ final class AppState {
     func shutdown() async {
         guard !hasShutDown else { return }
         hasShutDown = true
+        incomingLinks.stop()
 
         launchPreloadTask?.cancel()
         launchPreloadTask = nil
@@ -424,12 +460,15 @@ final class AppState {
         workspaceStore.findServiceMatching(host: host, preferringSpace: spaceID)
     }
 
-    private func switchToService(_ service: ServiceInstance, navigateTo url: URL) {
+    private func switchToService(
+        _ service: ServiceInstance,
+        navigateTo url: URL,
+        keepCurrentWorkspace: Bool = false
+    ) {
         showAddService = false
-        // Make sure we're in a space that contains this service so the
-        // sidebar selection becomes visible. If the service lives in
-        // multiple spaces, pick the first.
-        if let firstSpace = service.spaceLinks.compactMap(\.liveSpace).first?.id {
+        let spaces = service.spaceLinks.compactMap(\.liveSpace)
+        let isInCurrentWorkspace = spaces.contains { $0.id == selectedSpaceID }
+        if !(keepCurrentWorkspace && isInCurrentWorkspace), let firstSpace = spaces.first?.id {
             selectedSpaceID = firstSpace
         }
         selectedServiceID = service.id
@@ -440,6 +479,25 @@ final class AppState {
         let webView = webViewPool.webView(for: service)
         webViewPool.noteAppInitiatedNavigation(.linkRouting, for: service.id)
         webView.load(URLRequest(url: url))
+    }
+
+    func beginOpeningLink() {
+        // Do not queue a form behind another sheet. It would appear unannounced.
+        guard !hasBlockingMainWindowPresentation, incomingLinkWindow?.attachedSheet == nil else { return }
+        incomingLinks.beginEntry()
+    }
+
+    func incomingLinkWindowDidBecomeAvailable(_ window: NSWindow) {
+        incomingLinkWindow = window
+        incomingLinks.resume()
+    }
+
+    func incomingLinkWindowDidClose(_ window: NSWindow) {
+        guard incomingLinkWindow === window else { return }
+        incomingLinkWindow = nil
+        if let presentation = incomingLinks.presentation {
+            incomingLinks.cancel(presentationID: presentation.id)
+        }
     }
 
     /// Fetches one service by its indexed identifier.

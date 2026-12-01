@@ -10,6 +10,12 @@ workspaces and accounts, and the toolbar for navigation and service controls.
 Use "workspace" in user-facing text. Each service account keeps a separate
 session, even when two accounts use the same website.
 
+The welcome screen offers Open Link before service setup. An isolated browser
+window shows the current address and an Open in Browser menu.
+
+The incoming link chooser shows the link, account labels, and workspace names.
+Number accounts that share a name in one workspace, and preselect none.
+
 The expanded sidebar footer places an icon-only Settings gear beside Add
 service. Both use small native bordered buttons and disappear when the sidebar
 collapses. Keep Settings out of the service header.
@@ -318,15 +324,15 @@ The count in the header stays the source of truth for how many downloads exist.
 ## Notices
 
 Use floating cards for the backup offer, offline status, microphone feedback,
-capacity notice, and passkey notice. Keep the store error as a full-width strip.
+capacity, passkey, and refused link notices. Keep the store error as a full-width strip.
 The card host belongs to the window, so notices also appear over the welcome
 screen and empty states. A locked window hides the cards and their announcements.
 
 The backup offer keeps Review backups and Not now and waits for an action.
 Closing or dragging it away means Not now. Offline stays until the connection
 returns or the user dismisses it; the next connection loss raises it again.
-Microphone feedback keeps its two-second duration. Capacity and passkey notices
-keep their 12-second duration.
+Microphone feedback keeps its two-second duration. Capacity, passkey, and
+refused link notices keep their 12-second duration.
 
 The card follows these rules:
 

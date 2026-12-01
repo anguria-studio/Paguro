@@ -326,6 +326,27 @@ keeps the ring, and stopping does not clear an existing failure mark.
 The header Reload action and Command-R share one retry path. If WebKit has no
 committed page to reload, retry the service home URL in the same account view.
 
+## Open a link from another app
+
+Use Open With > Paguro, Services > Open in Paguro, or File > Open Link
+(`Command-O`). Open Link is also available on the welcome screen before setup.
+The source app controls its own menus. Registering for web links
+does not change the default browser.
+
+Paguro accepts one HTTP or HTTPS address of up to 4,096 bytes, without
+credentials. A notice card reports a link that Open With cannot open. A single
+matching account opens the link in its own web view. Ask first when several
+accounts match, or when the page has an active call or uses the camera or
+microphone. An unmatched link opens directly in a visible Paguro window with
+its own temporary data store. The window shows the current address. Use Open in
+Browser to send that page to another browser. App Lock closes these windows and
+holds new links until unlock. Both editions allow plain HTTP in WebKit so users
+can open HTTP sites. Other network clients keep the system transport policy.
+
+Match by scheme, host, and effective port. For a Slack permalink, prefer a home
+that identifies the workspace, then the standard Slack home. Never use the
+current workspace to break a tie.
+
 ## Popups
 
 A service can request a new window.

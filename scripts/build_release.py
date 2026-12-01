@@ -211,7 +211,7 @@ def main():
         if args.test_feed:
             # A separate identity prevents the update test from using real services.
             info['SUFeedURL'] = args.test_feed
-            info['NSAppTransportSecurity'] = {'NSAllowsLocalNetworking': True}
+            info.setdefault('NSAppTransportSecurity', {})['NSAllowsLocalNetworking'] = True
             test_info = work / 'TestInfo.plist'
             test_info.write_bytes(plistlib.dumps(info))
             settings += [f'INFOPLIST_FILE={test_info}',

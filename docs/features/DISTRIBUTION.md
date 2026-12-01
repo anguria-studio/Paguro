@@ -59,6 +59,11 @@ Compile-time guards still exclude unavailable request paths and Sparkle types;
 the direct specification alone adds the Sparkle dependency. Add new edition
 rules to the central matrix and cover them with tests.
 
+Both Release apps register as viewers for HTTP and HTTPS. Their transport
+security settings permit user-selected HTTP sites in WebKit. When providing
+App Review evidence, include a plain HTTP page and an HTTPS page that each
+open in Paguro while another browser is the default.
+
 ## Updates
 
 `project-direct.yml` pins Sparkle 2.9.6 and enables `DIRECT_DISTRIBUTION` in

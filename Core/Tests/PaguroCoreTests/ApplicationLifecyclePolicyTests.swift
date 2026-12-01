@@ -28,6 +28,25 @@ struct ApplicationLifecyclePolicyTests {
         #expect(ApplicationLifecyclePolicy.activationBeforeShowingMainWindow() == .regular)
     }
 
+    @Test("A requested window waits for launch and stops at quit", arguments: [
+        (true, false, false, true),
+        (false, false, false, false),
+        (true, true, false, false),
+        (true, false, true, false),
+    ])
+    func requestedWindowWaitsForLaunch(
+        hasConfiguredLaunchWindows: Bool,
+        isSettlingLoginLaunch: Bool,
+        isTerminating: Bool,
+        canShow: Bool
+    ) {
+        #expect(ApplicationLifecyclePolicy.canShowRequestedMainWindow(
+            hasConfiguredLaunchWindows: hasConfiguredLaunchWindows,
+            isSettlingLoginLaunch: isSettlingLoginLaunch,
+            isTerminating: isTerminating
+        ) == canShow)
+    }
+
     @Test("A launch that already reached the front asks for nothing")
     func settledLaunchAsksForNothing() {
         let activation = ApplicationLifecyclePolicy.initialWindowActivation(
