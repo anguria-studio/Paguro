@@ -240,8 +240,8 @@ The macOS app icon uses the Tangerine Tide artwork in `Paguro/TangerineTideWaveA
 Default appearance places the pearl shell on an aqua-to-tangerine background.
 Dark appearance puts the gradient inside the shell on a charcoal background.
 Soft color transitions define the wave surfaces in Default appearance. In
-Dark appearance, near-black shadows fade into the charcoal beneath each
-fine wave edge.
+Dark appearance, soft light along the wave edges gives way to deeper
+charcoal shadows below each crest.
 Icon Composer shows one raster layer in Default and one in Dark. Keep glass
 effects off on those layers because the artwork already includes highlights
 and shading. Clear and Tinted use the shared Mono artwork, with separate
