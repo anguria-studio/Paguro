@@ -91,9 +91,9 @@ Turning off Show in menu bar also keeps the Dock icon visible so the app stays
 reachable. Turning it back on leaves Dock hiding off until the user enables it.
 Dragging the item off the menu bar applies the same safe behavior.
 
-The menu-bar item uses the Paguro shell template. macOS supplies its tint for
-light and dark menu bars. The vector has thin transparent spiral seams on a
-20 point canvas. The status item uses 45 percent opacity when global mute or
+The menu-bar item uses the Joined Crown shell template. macOS supplies its
+tint for light and dark menu bars. The 20 point vector has one spiral seam and
+two wave gaps. The status item uses 45 percent opacity when global mute or
 quiet hours are active, or all configured services are effectively muted.
 An empty service list alone does not dim the icon.
 
