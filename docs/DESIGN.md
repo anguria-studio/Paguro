@@ -236,23 +236,29 @@ that names the reason.
 
 ## App and menu-bar icons
 
-The app icon uses pearl-shell raster artwork in `Paguro/AppIcon.icon`.
-Default appearance uses a light purple gradient. Dark appearance uses a black
-gradient. The dark raster layer uses an appearance-specific opacity override
-above the default artwork. Keep glass effects off on these raster layers because
-the artwork already includes highlights and shading. Hidden vector layers remain
-in the Composer file for editing reference.
+The macOS app icon uses the Tangerine Tide artwork in `Paguro/TangerineTideWaveAppIcon.icon`.
+Default appearance places the pearl shell on an aqua-to-tangerine background.
+Dark appearance puts the gradient inside the shell on a charcoal background.
+Soft color transitions define the wave surfaces in Default appearance. In
+Dark appearance, near-black shadows fade into the charcoal beneath each
+fine wave edge.
+Icon Composer shows one raster layer in Default and one in Dark. Keep glass
+effects off on those layers because the artwork already includes highlights
+and shading. Clear and Tinted use the shared Mono artwork, with separate
+layers for the pearl shell and the waves. Softer highlights help the shell
+fit alongside other Clear icons in the Dock.
 Export the shared `brand-notification-test` light and dark images from this
 Composer source when the app icon changes. Onboarding, the Paguro catalog entry,
 and its service rows use that asset. Refresh `docs/images/paguro-icon.png` for
 the README at the same time.
 
-The menu-bar shell uses a 20 point vector template with thin transparent spiral
-seams. macOS supplies its light or dark tint. The menu-bar window uses the same
-asset in its header. The status item uses 45 percent opacity during global
-mute, quiet hours, or when every configured service is muted. An empty service
-list does not imply mute. The Dock shows a muted-bell overlay in its top-right
-corner for the same state. The notification counter is hidden while this overlay appears.
+The menu-bar shell uses the 20 point Joined Crown vector template with one
+spiral seam and two wave gaps. macOS supplies its light or dark tint. The
+menu-bar window uses the same asset in its header. The status item uses 45
+percent opacity during global mute, quiet hours, or when every configured
+service is muted. An empty service list does not imply mute. The Dock shows a
+muted-bell overlay in its top-right corner for the same state. The notification
+counter is hidden while this overlay appears.
 
 The menu-bar window header groups notification mute, Lock, and Settings on the
 right. All three use the same circular semantic fill without extra glass.
