@@ -13,6 +13,7 @@ Changes that affect Paguro users appear here, with the newest release first.
   is off, for both services and workspaces.
 - Refresh the Paguro app icon with Tangerine Tide artwork for Default, Dark,
   Clear, and Tinted appearances. Use the Joined Crown shell in the menu bar.
+  The Dark icon uses deeper shading to define the two waves.
 
 ## [1.1.3] - 2026-10-01
 
