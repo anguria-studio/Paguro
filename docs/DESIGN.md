@@ -252,13 +252,14 @@ Composer source when the app icon changes. Onboarding, the Paguro catalog entry,
 and its service rows use that asset. Refresh `docs/images/paguro-icon.png` for
 the README at the same time.
 
-The menu-bar shell uses the 20 point Joined Crown vector template with one
-spiral seam and two wave gaps. macOS supplies its light or dark tint. The
-menu-bar window uses the same asset in its header. The status item uses 45
-percent opacity during global mute, quiet hours, or when every configured
-service is muted. An empty service list does not imply mute. The Dock shows a
-muted-bell overlay in its top-right corner for the same state. The notification
-counter is hidden while this overlay appears.
+The menu-bar shell uses the Joined Crown vector template with one spiral seam
+and two wave gaps. The artwork has a small inset on its 20 point canvas. macOS
+supplies its light or dark tint. The menu-bar window uses the same asset in its
+header. The status item uses 45 percent opacity during global mute, quiet
+hours, or when every configured service is muted. An empty service list does
+not imply mute. The Dock shows a muted-bell overlay in its top-right corner
+for the same state. The notification counter is hidden while this overlay
+appears.
 
 The menu-bar window header groups notification mute, Lock, and Settings on the
 right. All three use the same circular semantic fill without extra glass.
