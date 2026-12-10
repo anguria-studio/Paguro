@@ -82,7 +82,7 @@ The framework includes its license in the distributed application.
 
 ## Paguro application icon
 
-The app uses Paguro-specific Icon Composer artwork under `Paguro/TangerineTideWaveAppIcon.icon`.
+The app uses Paguro-specific Icon Composer artwork under `Paguro/TangerineTideStrongWavesAppIcon.icon`.
 This artwork replaced the Chorus application icon. The Composer file contains
 the Default, Dark, and Mono raster artwork for macOS.
 

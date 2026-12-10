@@ -236,7 +236,7 @@ that names the reason.
 
 ## App and menu-bar icons
 
-The macOS app icon uses the Tangerine Tide artwork in `Paguro/TangerineTideWaveAppIcon.icon`.
+The macOS app icon uses the Tangerine Tide artwork in `Paguro/TangerineTideStrongWavesAppIcon.icon`.
 Default appearance places the pearl shell on an aqua-to-tangerine background.
 Dark appearance puts the gradient inside the shell on a charcoal background.
 Soft color transitions define the wave surfaces in Default appearance. In
