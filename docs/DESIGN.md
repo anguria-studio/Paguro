@@ -253,7 +253,7 @@ and its service rows use that asset. Refresh `docs/images/paguro-icon.png` for
 the README at the same time.
 
 The menu-bar shell uses the Joined Crown vector template with one spiral seam
-and two wave gaps. The artwork has a small inset on its 20 point canvas. macOS
+and two wave gaps. Center the 14-point-tall shell on a 20-point canvas. macOS
 supplies its light or dark tint. The menu-bar window uses the same asset in its
 header. The status item uses 45 percent opacity during global mute, quiet
 hours, or when every configured service is muted. An empty service list does
