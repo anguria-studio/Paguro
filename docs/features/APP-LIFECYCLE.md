@@ -92,8 +92,9 @@ reachable. Turning it back on leaves Dock hiding off until the user enables it.
 Dragging the item off the menu bar applies the same safe behavior.
 
 The menu-bar item uses the Joined Crown shell template. macOS supplies its
-tint for light and dark menu bars. The 20 point vector has one spiral seam and
-two wave gaps. The status item uses 45 percent opacity when global mute or
+tint for light and dark menu bars. The shell is about 14 points tall on a
+20-point canvas. It has one spiral seam and two wave gaps.
+The status item uses 45 percent opacity when global mute or
 quiet hours are active, or all configured services are effectively muted.
 An empty service list alone does not dim the icon.
 
